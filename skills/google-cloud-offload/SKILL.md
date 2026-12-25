@@ -10,73 +10,44 @@ description: >-
 
 # google-cloud-offload
 
-Modular free-tier cloud offload for mobile/Termux developers.
+Token-efficient, free-tier cloud offload for mobile/Termux developers.
 
-## Setup Wizard
+## Setup Wizard (Run First)
 
-1. First run the non-interactive check to see what is missing:
-
-```bash
-bash skills/google-cloud-offload/scripts/wizard.sh --check
-```
-
-2. When asking the user which modules to enable via an interactive question tool (`ask_question`), use **clean unnumbered labels** (no `1)`/`5)` prefixes) and put **"All of them (Recommended)"** first:
-   - `All of them (Recommended) — Cloud Shell, Google Drive, Google Colab, and GCP e2-micro VM`
-   - `Cloud Shell — Android Gradle builds & Compose previews`
-   - `Google Drive — rclone storage offload`
-   - `Google Colab — Python/ML notebooks`
-   - `GCP Always Free VM — persistent e2-micro Linux VM`
-
-3. After user confirmation, install missing packages in one sitting and trigger one-time browser OAuth:
-
-```bash
-bash skills/google-cloud-offload/scripts/wizard.sh --install-deps
-bash skills/google-cloud-offload/scripts/wizard.sh --auth-gcloud
-bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
-```
-
-Or run the interactive terminal wizard directly: `bash skills/google-cloud-offload/scripts/wizard.sh`.
+1. Check environment status non-interactively (low token output):
+   `bash skills/google-cloud-offload/scripts/wizard.sh --check`
+2. If prompting the user to pick modules via `ask_question`, use clean unnumbered labels with **All of them (Recommended)** first (`All of them (Recommended)`, `Cloud Shell`, `Google Drive`, `Google Colab`, `GCP Always Free VM`).
+3. After user approval, install missing packages in one sitting and run one-time browser OAuth:
+   - `bash skills/google-cloud-offload/scripts/wizard.sh --install-deps`
+   - `bash skills/google-cloud-offload/scripts/wizard.sh --auth-gcloud`
+   - `bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive`
 
 ## Submodules
 
-### 1. `shell` — Google Cloud Shell (Android Builds & CLI)
-```bash
-bash skills/google-cloud-offload/scripts/shell.sh probe
-bash skills/google-cloud-offload/scripts/shell.sh setup
-bash skills/google-cloud-offload/scripts/shell.sh build-debug
-bash skills/google-cloud-offload/scripts/shell.sh build-release   # requires ALLOW_REMOTE_KEYSTORE=1
-bash skills/google-cloud-offload/scripts/shell.sh preview --list
-bash skills/google-cloud-offload/scripts/shell.sh custom testDebugUnitTest lint
-bash skills/google-cloud-offload/scripts/shell.sh clean-remote
-```
+- **`shell`** (Cloud Shell — Android builds & CLI):
+  `probe` | `setup` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `clean-remote`
+  Script: `bash skills/google-cloud-offload/scripts/shell.sh <action>`
+- **`drive`** (Google Drive via `rclone`):
+  `status` | `push <src> [dest]` | `push-tar <dir> [dest]` | `pull <src> [dest]` | `pull-tar <arc> [dest]` | `ls [dir]`
+  Script: `bash skills/google-cloud-offload/scripts/drive.sh <action>`
+- **`colab`** (Google Colab notebooks):
+  `status` | `new-notebook [--gpu] <script.py> [out.ipynb]` | `push [--gpu] <file> [remote_dir]`
+  Script: `bash skills/google-cloud-offload/scripts/colab.sh <action>`
+- **`vm`** (GCP Always Free `e2-micro` VM):
+  `status` | `create [name] [zone]` | `start [name] [zone]` | `stop [name] [zone]` | `ssh [name] [zone]` | `exec <cmd> [name] [zone]`
+  Script: `bash skills/google-cloud-offload/scripts/vm.sh <action>`
 
-### 2. `drive` — Google Drive (`rclone` Storage Offload)
-```bash
-bash skills/google-cloud-offload/scripts/drive.sh status
-bash skills/google-cloud-offload/scripts/drive.sh push <local_path> [remote_dir]
-bash skills/google-cloud-offload/scripts/drive.sh pull <remote_path> [local_dir]
-bash skills/google-cloud-offload/scripts/drive.sh ls [remote_dir]
-```
+## Agent Efficiency & Token-Saving Rules
 
-### 3. `colab` — Google Colab (Python / ML / Research)
-```bash
-bash skills/google-cloud-offload/scripts/colab.sh status
-bash skills/google-cloud-offload/scripts/colab.sh new-notebook <script.py> [output.ipynb]
-```
+1. **Probe once:** Run `shell.sh probe` before `setup`. Skip `setup` if SDK is already present.
+2. **Never read full logs:** On build failure, `shell.sh` already prints the last 40 lines. Only inspect `./build/remote-outputs/last-build.log` with `tail -40` or `grep -E "ERROR|FAILURE"`.
+3. **Never poll Cloud Shell:** Each `gcloud cloud-shell ssh` opens a tunnel. Run one build/command and wait for completion.
+4. **Stop retry loops:** If `probe` fails twice (`Tunnel stopped` / auth error) or a build fails 2–3 times for the same reason, stop and ask the user. On OOM (`exit 137`), retry once with `shell.sh custom assembleDebug --no-daemon`.
 
-### 4. `vm` — GCP Always Free `e2-micro` VM
-```bash
-bash skills/google-cloud-offload/scripts/vm.sh status
-bash skills/google-cloud-offload/scripts/vm.sh create [name] [zone]
-bash skills/google-cloud-offload/scripts/vm.sh start [name] [zone]
-bash skills/google-cloud-offload/scripts/vm.sh stop [name] [zone]
-bash skills/google-cloud-offload/scripts/vm.sh ssh [name] [zone]
-```
+## Critical Warnings & Common Pitfalls
 
-## Free-Tier Limits, Common Pitfalls & Solutions
-
-- **Cloud Shell (`shell`)**: Auto-suspends on exit/idle (~50 hr/week free); waking a suspended VM takes 10–30s (retry once if first `probe` times out). Never run persistent servers here (use `vm` instead). Even if `$HOME` (5 GB) is 100% full, `/tmp` has ~30 GB+ free (`shell.sh` uses `/tmp` automatically). If `/tmp` was wiped (`NO_SDK`), re-run `shell.sh setup`. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
-- **Google Drive (`drive`)**: Free API throttles many small file uploads—always batch directories with `drive.sh push-tar`. Switch remotes with `GDRIVE_REMOTE=<name>`. If `rclone` OAuth fails with `Error 403: rate_limit_exceeded`, that is `rclone`'s shared global Client ID hitting Google's sign-in rate limit (not a user limit); pass your own free GCP Desktop OAuth client via `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET` to `wizard.sh --auth-drive`. On Termux, tap the printed `http://127.0.0.1:53682/...` URL if the browser doesn't auto-open.
-- **Google Colab (`colab`)**: Disconnects after ~90 min idle / 12 hr max; save checkpoints and outputs to Google Drive.
-- **GCP `e2-micro` (`vm`)**: Always Free applies only to `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (`vm.sh create` blocks other zones unless `FORCE_NON_FREE_ZONE=1`).
-
+- **NEVER run heartbeat, keep-alive, or persistent server apps on Cloud Shell:** Doing so silently drains the user's ~50 hr/week free quota (locking them out for the week), risks account/Cloud Shell suspension for ToS abuse, and leaves zombie processes that cause Gradle OOMs. Always use `vm` (`e2-micro`) for persistent/always-on workloads.
+- **Cloud Shell `$HOME` full / VM recycling:** `$HOME` (5 GB) is often 100% full; `shell.sh` routes all SDK/Gradle data to `/tmp` (~30 GB+ free). `/tmp` wipes when the VM recycles—re-run `shell.sh setup`. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
+- **Drive OAuth `Error 403: rate_limit_exceeded`:** `rclone`'s shared global Client ID hit Google's sign-in rate limit (not a user limit). Fix permanently by passing a free GCP Desktop OAuth client (`GDRIVE_CLIENT_ID=... GDRIVE_CLIENT_SECRET=... wizard.sh --auth-drive`).
+- **Drive small-file throttling:** Always use `drive.sh push-tar` for directories instead of uploading many tiny files.
+- **Colab & VM limits:** Colab disconnects after ~90 min idle / 12 hr max (save outputs to Drive). `vm.sh create` enforces Always Free zones (`us-west1`, `us-central1`, `us-east1`) unless `FORCE_NON_FREE_ZONE=1`.

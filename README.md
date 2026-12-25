@@ -31,8 +31,14 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 ## Free-Tier Limits, Common Pitfalls & Solutions
 
 ### Google Cloud Shell (`shell`)
-- **Quota & Auto-Suspend:** Cloud Shell gives ~50 hours/week free and auto-suspends when idle or on exit to preserve your quota. **Do not run persistent servers** here—use `vm` (`e2-micro`) for always-on tasks.
-- **First SSH Takes 10–30s / Times Out:** A suspended Cloud Shell VM needs 10–30 seconds to wake up. If the first `probe` times out, wait ~15s and retry once.
+- **NEVER Run Heartbeat / Keep-Alive / Persistent Servers on Cloud Shell:**
+  - Silently drains your ~50 hr/week free quota and can lock you out of Cloud Shell for the rest of the week.
+  - Violates Cloud Shell's interactive-use terms and risks service suspension on your Google account.
+  - Leaves background processes eating the 7 GB RAM limit, causing Gradle builds to OOM (`exit 137`).
+  - **Use `vm` (`e2-micro` Always Free)** instead for bots, webhooks, or always-on services.
+- **Quota & Auto-Suspend:** Cloud Shell auto-suspends when idle or on exit to preserve your weekly quota.
+- **First SSH Takes 10–30s / Times Out:** A suspended Cloud Shell VM needs 10–30 seconds to wake up. If the first `probe` times out, wait ~15s and retry once (don't loop).
+- **Gradle OOM (`exit 137`):** Run `shell.sh custom assembleDebug --no-daemon` to free daemon RAM.
 - **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full (which breaks `sdkmanager` and `java` prefs), `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
 - **VM Recycling (`NO_SDK`):** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
 - **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.

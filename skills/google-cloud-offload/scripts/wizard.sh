@@ -182,10 +182,10 @@ esac
 print_status
 echo
 echo "Which modules do you want to set up?"
-echo "  1) shell — Google Cloud Shell (Android builds, Compose previews)"
-echo "  2) drive — Google Drive (rclone storage offload)"
-echo "  3) colab — Google Colab (Python/ML notebooks)"
-echo "  4) vm    — GCP Always Free e2-micro VM"
+echo "  1) shell — Google Cloud Shell (no card needed — Android builds, CLI)"
+echo "  2) drive — Google Drive (no card needed — rclone storage offload)"
+echo "  3) colab — Google Colab (no card needed — Python/ML notebooks)"
+echo "  4) vm    — GCP Always Free e2-micro VM (requires GCP card verification once)"
 echo "  5) All of them ('Only children choose — I want it all!')"
 echo
 read -rp "Enter choices (e.g. 1,2 or 5 for all) [5]: " SELECTION || SELECTION="5"

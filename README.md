@@ -30,13 +30,13 @@ Mobile-first and Termux developers shouldn't need an expensive laptop or desktop
 
 ## Modules
 
-| Module | Service | Free Tier | Best For |
-| :--- | :--- | :--- | :--- |
-| `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | Android Gradle builds, Compose `@Preview` rendering, heavy CLI tasks |
-| `drive` | Google Drive (`rclone`) | 15 GB storage | Offloading APKs, Gradle caches, datasets, and backups |
-| `colab` | Google Colab | Free CPU / T4 GPU | Python/ML/research scripts & notebooks |
-| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | Persistent lightweight Linux VM, webhooks, always-on services, SSH tunnels |
-| `research` | Local/VM Researcher Utilities | Built-in (`aria2c`/`curl`, `rg`/`grep`, SSH `-R`/`-L`) | Resumable downloads, clean HTML-to-text fetch, fast search, VM reverse tunnels |
+| Module | Service | Free Tier | Card Required? | Best For |
+| :--- | :--- | :--- | :--- | :--- |
+| `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | **No** | Android Gradle builds, Compose `@Preview` rendering, heavy CLI tasks |
+| `drive` | Google Drive (`rclone`) | 15 GB storage | **No** | Offloading APKs, Gradle caches, datasets, and backups |
+| `colab` | Google Colab | Free CPU / T4 GPU | **No** | Python/ML/research scripts & notebooks |
+| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | **Yes** (GCP billing verification) | Persistent lightweight Linux VM, webhooks, always-on services, SSH tunnels |
+| `research` | Local/VM Researcher Utilities | Built-in (`aria2c`/`curl`, `rg`/`grep`, SSH `-R`/`-L`) | **No** (except VM tunnels) | Resumable downloads, clean HTML-to-text fetch, fast search, VM reverse tunnels |
 
 ## Quick Start
 
@@ -76,6 +76,7 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 - **Session Timeouts:** Free Colab runtimes disconnect after ~90 minutes idle or 12 hours max. Mount Drive (`drive.mount('/content/drive')`) and save checkpoints/outputs there so nothing is lost.
 
 ### GCP `e2-micro` (`vm`)
+- **Billing / Card Verification Required Once:** Unlike Cloud Shell, Drive, and Colab (which need **no credit card**), Google Cloud Compute Engine requires an active **Billing Account (card verification)** on your GCP project before `vm.sh create` will work—even for Always Free `e2-micro` VMs. If you don't have a card, stick to `shell`, `drive`, `colab`, and `research`.
 - **Always Free Rules (Avoid Accidental Billing):** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) qualifies for the Always Free tier. `vm.sh create` blocks non-free zones by default unless `FORCE_NON_FREE_ZONE=1` is set.
 
 ## Disclaimer

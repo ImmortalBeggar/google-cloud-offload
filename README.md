@@ -1,9 +1,13 @@
 # Google Free-Tier Cloud Offload
 
-Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to Google's free-tier cloud resources—saving battery, RAM, and local storage.
+Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to Google's official free-tier cloud resources—saving battery, RAM, and local storage.
 
 **Author:** [ImmortalBeggar](https://github.com/ImmortalBeggar)  
 **License:** MIT
+
+## Motivation
+
+Mobile-first and Termux developers shouldn't need an expensive laptop or desktop to compile Android apps, run Python/ML experiments, or keep lightweight tools online. This plugin turns Google's official free-tier services into a seamless, AI-friendly offload layer right from your phone.
 
 ## Modules
 
@@ -41,4 +45,9 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 
 ### GCP `e2-micro` (`vm`)
 - **Always Free Rules:** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB qualifies for the Always Free tier.
+
+## Disclaimer
+
+This is an independent, MIT-licensed community project and is not affiliated with, sponsored by, or endorsed by Google LLC. It uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
+
 

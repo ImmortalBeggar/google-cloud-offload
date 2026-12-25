@@ -5,5 +5,6 @@
   "version": "1.0.0",
   "description": "Offload heavy Android Gradle builds, Compose previews, Python/ML workloads, and storage from mobile/Termux to Google's free-tier services: Cloud Shell, Google Drive, Google Colab, and GCP e2-micro Always Free VMs. Includes an interactive setup wizard.",
   "author": "ImmortalBeggar",
-  "license": "MIT"
+  "license": "MIT",
+  "icon": "icon.jpg"
 }

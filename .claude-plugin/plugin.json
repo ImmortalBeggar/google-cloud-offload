@@ -3,6 +3,7 @@
   "displayName": "Google Free-Tier Cloud Offload",
   "version": "1.0.0",
   "description": "Offload heavy Android Gradle builds, Compose previews, Python/ML workloads, and storage from mobile/Termux to Google's free-tier services: Cloud Shell, Google Drive, Google Colab, and GCP e2-micro Always Free VMs.",
+  "logo": "icon.jpg",
   "author": {
     "name": "ImmortalBeggar",
     "url": "https://github.com/ImmortalBeggar"

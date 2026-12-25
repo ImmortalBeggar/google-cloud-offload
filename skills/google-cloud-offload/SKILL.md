@@ -76,7 +76,7 @@ bash skills/google-cloud-offload/scripts/vm.sh ssh [name] [zone]
 ## Free-Tier Limits, Tips & Troubleshooting
 
 - **Cloud Shell (`shell`)**: Auto-suspends on exit/idle (~50 hr/week free). Never run persistent servers here (use `vm` instead). Even if `$HOME` (5 GB) is 100% full, `/tmp` has ~30 GB+ free for use-and-forget builds; `shell.sh` uses `/tmp` automatically. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
-- **Google Drive (`drive`)**: Free API throttles many small file uploads. Batch small files with `tar -czf` before `drive.sh push`. Switch remotes with `GDRIVE_REMOTE=<name>`.
+- **Google Drive (`drive`)**: Free API throttles many small file uploads. Batch small files with `drive.sh push-tar` before uploading. Switch remotes with `GDRIVE_REMOTE=<name>`. If `rclone` OAuth hits `Error 403: rate_limit_exceeded`, pass your own free GCP Desktop OAuth client via `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET` to `wizard.sh --auth-drive`.
 - **Google Colab (`colab`)**: Disconnects after ~90 min idle / 12 hr max; save outputs to Drive.
 - **GCP `e2-micro` (`vm`)**: Always Free applies only to `us-west1`, `us-central1`, `us-east1` with `pd-standard` <= 30 GB.
 

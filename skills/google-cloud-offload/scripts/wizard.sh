@@ -120,8 +120,15 @@ auth_drive() {
   fi
   echo "Starting Google Drive one-time browser OAuth for remote 'gdrive:'..."
   echo "A local OAuth URL (http://127.0.0.1:53682/...) will appear — tap it to authorize Drive access."
+  echo "Tip: If Google shows 'Error 403: rate_limit_exceeded' (shared rclone quota),"
+  echo "create a free Desktop OAuth client in Google Cloud Console and re-run with:"
+  echo "  GDRIVE_CLIENT_ID=... GDRIVE_CLIENT_SECRET=... wizard.sh --auth-drive"
+  local extra_args=()
+  if [ -n "${GDRIVE_CLIENT_ID:-}" ] && [ -n "${GDRIVE_CLIENT_SECRET:-}" ]; then
+    extra_args=(client_id="$GDRIVE_CLIENT_ID" client_secret="$GDRIVE_CLIENT_SECRET")
+  fi
   # Pre-fill standard Drive scope & non-advanced config so user only clicks the browser auth link
-  rclone config create gdrive drive scope=drive config_is_local=true
+  rclone config create gdrive drive scope=drive config_is_local=true "${extra_args[@]}"
 }
 
 case "$MODE" in

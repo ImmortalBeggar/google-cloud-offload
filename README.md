@@ -37,7 +37,11 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 - **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.
 
 ### Google Drive (`drive`)
-- **Rate Limits:** Google Drive's free API throttles rapid creation of many small files. **Always `tar -czf` small files into a single archive** before `drive.sh push` instead of uploading thousands of tiny files.
+- **Rate Limits:** Google Drive's free API throttles rapid creation of many small files. **Always `tar -czf` small files into a single archive** before `drive.sh push` (or use `drive.sh push-tar`) instead of uploading thousands of tiny files.
+- **`Error 403: rate_limit_exceeded` during OAuth:** `rclone`'s built-in shared OAuth client sometimes hits Google's global sign-in rate limit. Fix it permanently by creating a free **Desktop App** OAuth Client ID in Google Cloud Console (enable *Google Drive API*, add yourself as a Test User) and running:
+  ```bash
+  GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
+  ```
 - **Multiple Accounts:** Set `GDRIVE_REMOTE=gdrive2` to target a different `rclone` remote.
 
 ### Google Colab (`colab`)

@@ -28,27 +28,29 @@ bash skills/google-cloud-offload/scripts/wizard.sh
 
 The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`), verifies authentication, and walks you through enabling only the modules you need.
 
-## Free-Tier Limits, Tips & Troubleshooting
+## Free-Tier Limits, Common Pitfalls & Solutions
 
 ### Google Cloud Shell (`shell`)
 - **Quota & Auto-Suspend:** Cloud Shell gives ~50 hours/week free and auto-suspends when idle or on exit to preserve your quota. **Do not run persistent servers** here—use `vm` (`e2-micro`) for always-on tasks.
-- **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full, `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
-- **VM Recycling:** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
+- **First SSH Takes 10–30s / Times Out:** A suspended Cloud Shell VM needs 10–30 seconds to wake up. If the first `probe` times out, wait ~15s and retry once.
+- **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full (which breaks `sdkmanager` and `java` prefs), `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
+- **VM Recycling (`NO_SDK`):** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
 - **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.
 
 ### Google Drive (`drive`)
-- **Rate Limits:** Google Drive's free API throttles rapid creation of many small files. **Always `tar -czf` small files into a single archive** before `drive.sh push` (or use `drive.sh push-tar`) instead of uploading thousands of tiny files.
-- **`Error 403: rate_limit_exceeded` during OAuth:** `rclone`'s built-in shared OAuth client sometimes hits Google's global sign-in rate limit. Fix it permanently by creating a free **Desktop App** OAuth Client ID in Google Cloud Console (enable *Google Drive API*, add yourself as a Test User) and running:
+- **API Rate Limits on Small Files:** Google Drive's free API throttles rapid creation of many small files. Use `drive.sh push-tar <dir>` to bundle them into a single `.tar.gz` before uploading.
+- **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit. Fix it permanently by creating a free **Desktop App** OAuth Client ID in Google Cloud Console (enable *Google Drive API*, add yourself as a Test User) and running:
   ```bash
   GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
   ```
+- **Browser Doesn't Auto-Open on Termux:** Tap or paste the `http://127.0.0.1:53682/auth?...` URL printed by `wizard.sh --auth-drive` directly into your phone browser.
 - **Multiple Accounts:** Set `GDRIVE_REMOTE=gdrive2` to target a different `rclone` remote.
 
 ### Google Colab (`colab`)
-- **Session Timeouts:** Free Colab runtimes disconnect after ~90 minutes idle or 12 hours max. Save checkpoints and outputs to Google Drive.
+- **Session Timeouts:** Free Colab runtimes disconnect after ~90 minutes idle or 12 hours max. Mount Drive (`drive.mount('/content/drive')`) and save checkpoints/outputs there so nothing is lost.
 
 ### GCP `e2-micro` (`vm`)
-- **Always Free Rules:** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB qualifies for the Always Free tier.
+- **Always Free Rules (Avoid Accidental Billing):** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) qualifies for the Always Free tier. `vm.sh create` blocks non-free zones by default unless `FORCE_NON_FREE_ZONE=1` is set.
 
 ## Disclaimer
 

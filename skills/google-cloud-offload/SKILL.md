@@ -73,10 +73,10 @@ bash skills/google-cloud-offload/scripts/vm.sh stop [name] [zone]
 bash skills/google-cloud-offload/scripts/vm.sh ssh [name] [zone]
 ```
 
-## Free-Tier Limits, Tips & Troubleshooting
+## Free-Tier Limits, Common Pitfalls & Solutions
 
-- **Cloud Shell (`shell`)**: Auto-suspends on exit/idle (~50 hr/week free). Never run persistent servers here (use `vm` instead). Even if `$HOME` (5 GB) is 100% full, `/tmp` has ~30 GB+ free for use-and-forget builds; `shell.sh` uses `/tmp` automatically. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
-- **Google Drive (`drive`)**: Free API throttles many small file uploads. Batch small files with `drive.sh push-tar` before uploading. Switch remotes with `GDRIVE_REMOTE=<name>`. If `rclone` OAuth hits `Error 403: rate_limit_exceeded`, pass your own free GCP Desktop OAuth client via `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET` to `wizard.sh --auth-drive`.
-- **Google Colab (`colab`)**: Disconnects after ~90 min idle / 12 hr max; save outputs to Drive.
-- **GCP `e2-micro` (`vm`)**: Always Free applies only to `us-west1`, `us-central1`, `us-east1` with `pd-standard` <= 30 GB.
+- **Cloud Shell (`shell`)**: Auto-suspends on exit/idle (~50 hr/week free); waking a suspended VM takes 10–30s (retry once if first `probe` times out). Never run persistent servers here (use `vm` instead). Even if `$HOME` (5 GB) is 100% full, `/tmp` has ~30 GB+ free (`shell.sh` uses `/tmp` automatically). If `/tmp` was wiped (`NO_SDK`), re-run `shell.sh setup`. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
+- **Google Drive (`drive`)**: Free API throttles many small file uploads—always batch directories with `drive.sh push-tar`. Switch remotes with `GDRIVE_REMOTE=<name>`. If `rclone` OAuth fails with `Error 403: rate_limit_exceeded`, that is `rclone`'s shared global Client ID hitting Google's sign-in rate limit (not a user limit); pass your own free GCP Desktop OAuth client via `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET` to `wizard.sh --auth-drive`. On Termux, tap the printed `http://127.0.0.1:53682/...` URL if the browser doesn't auto-open.
+- **Google Colab (`colab`)**: Disconnects after ~90 min idle / 12 hr max; save checkpoints and outputs to Google Drive.
+- **GCP `e2-micro` (`vm`)**: Always Free applies only to `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (`vm.sh create` blocks other zones unless `FORCE_NON_FREE_ZONE=1`).
 

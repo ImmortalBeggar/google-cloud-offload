@@ -37,6 +37,9 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 - **`vm`** (GCP Always Free `e2-micro` VM — supports 2G detached jobs):
   `status` | `create [name] [zone]` | `start [name] [zone]` | `stop [name] [zone]` | `ssh [name] [zone]` | `exec <cmd> [name] [zone]` | `bg <job> <cmd> [name] [zone]` | `job-status <job> [name] [zone]` | `job-log <job> [name] [zone]`
   Script: `bash skills/google-cloud-offload/scripts/vm.sh <action>`
+- **`research`** (Resumable fetch, fast search & VM SSH tunnels):
+  `fetch [--text] <url> [out]` (uses `aria2c -c` / `curl -C -`) | `search <pattern> [dir]` (`rg`/`grep`) | `tunnel <reverse|local> <lp> <rp> [vm] [zone]`
+  Script: `bash skills/google-cloud-offload/scripts/research.sh <action>`
 
 ## Agent Efficiency & Token-Saving Rules
 

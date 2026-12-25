@@ -243,8 +243,8 @@ do_setup_profile() {
       gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip httpx beautifulsoup4 lxml && echo PROFILE_SCRAPING_OK"
       ;;
     general)
-      echo "▶ [setup-profile] checking general CLI tools (jq, ripgrep, git, python3)..."
-      gsh "$(remote_env)for t in git python3 curl jq rg; do command -v \$t >/dev/null && echo \"[OK] \$t\" || echo \"[MISSING] \$t\"; done"
+      echo "▶ [setup-profile] checking general CLI & research tools (git, python3, curl, jq, rg, aria2c)..."
+      gsh "$(remote_env)for t in git python3 curl jq rg aria2c; do command -v \$t >/dev/null && echo \"[OK] \$t\" || echo \"[MISSING] \$t\"; done"
       ;;
     *)
       echo "Unknown profile: $prof (android|ml-llm|scraping|general)" >&2

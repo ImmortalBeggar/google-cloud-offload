@@ -33,7 +33,8 @@ Mobile-first and Termux developers shouldn't need an expensive laptop or desktop
 | `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | Android Gradle builds, Compose `@Preview` rendering, heavy CLI tasks |
 | `drive` | Google Drive (`rclone`) | 15 GB storage | Offloading APKs, Gradle caches, datasets, and backups |
 | `colab` | Google Colab | Free CPU / T4 GPU | Python/ML/research scripts & notebooks |
-| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | Persistent lightweight Linux VM, webhooks, always-on services |
+| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | Persistent lightweight Linux VM, webhooks, always-on services, SSH tunnels |
+| `research` | Local/VM Researcher Utilities | Built-in (`aria2c`/`curl`, `rg`/`grep`, SSH `-R`/`-L`) | Resumable downloads, clean HTML-to-text fetch, fast search, VM reverse tunnels |
 
 ## Quick Start
 

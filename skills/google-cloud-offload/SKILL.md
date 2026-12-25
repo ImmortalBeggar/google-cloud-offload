@@ -14,11 +14,28 @@ Modular free-tier cloud offload for mobile/Termux developers.
 
 ## Setup Wizard
 
-Run the interactive wizard first to check prerequisites and configure modules:
+1. First run the non-interactive check to see what is missing:
 
 ```bash
-bash skills/google-cloud-offload/scripts/wizard.sh
+bash skills/google-cloud-offload/scripts/wizard.sh --check
 ```
+
+2. When asking the user which modules to enable via an interactive question tool (`ask_question`), use **clean unnumbered labels** (no `1)`/`5)` prefixes) and put **"All of them (Recommended)"** first:
+   - `All of them (Recommended) — Cloud Shell, Google Drive, Google Colab, and GCP e2-micro VM`
+   - `Cloud Shell — Android Gradle builds & Compose previews`
+   - `Google Drive — rclone storage offload`
+   - `Google Colab — Python/ML notebooks`
+   - `GCP Always Free VM — persistent e2-micro Linux VM`
+
+3. After user confirmation, install missing packages in one sitting and trigger one-time browser OAuth:
+
+```bash
+bash skills/google-cloud-offload/scripts/wizard.sh --install-deps
+bash skills/google-cloud-offload/scripts/wizard.sh --auth-gcloud
+bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
+```
+
+Or run the interactive terminal wizard directly: `bash skills/google-cloud-offload/scripts/wizard.sh`.
 
 ## Submodules
 

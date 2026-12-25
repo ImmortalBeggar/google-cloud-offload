@@ -4,8 +4,10 @@
 # Usage (from project root, or --project <dir>):
 #   shell.sh probe
 #   shell.sh setup
+#   shell.sh setup-profile <android|ml-llm|scraping|general>
 #   shell.sh build-debug
 #   shell.sh build-release          # needs ALLOW_REMOTE_KEYSTORE=1
+#   shell.sh fetch-latest           # recover log + APK after a 2G SSH drop
 #   shell.sh preview --list
 #   shell.sh preview --fqn=<Fqn> [--variant=:app]
 #   shell.sh custom <gradle args...>
@@ -197,9 +199,58 @@ do_build_debug() {
     exit 1
   fi
   fetch_build_log || true
-  echo "▶ [pull] app-debug.apk"
-  pull_file "$REMOTE_BASE/src/app/build/outputs/apk/debug/app-debug.apk" "$LOCAL_OUT/app-debug.apk"
+  pull_latest_debug_apk
+}
+
+pull_latest_debug_apk() {
+  echo "▶ [pull] debug apk"
+  local remote_apk="$REMOTE_BASE/src/app/build/outputs/apk/debug/app-debug.apk"
+  if ! pull_file "$remote_apk" "$LOCAL_OUT/app-debug.apk" 2>/dev/null; then
+    local discovered
+    discovered="$(gsh "$(remote_env)find '$REMOTE_BASE/src' -path '*/outputs/apk/*' -name '*-debug.apk' 2>/dev/null | head -1" || true)"
+    if [ -n "$discovered" ]; then
+      local fname
+      fname="$(basename "$discovered")"
+      pull_file "$discovered" "$LOCAL_OUT/$fname"
+      ls -lh "$LOCAL_OUT/$fname"
+      return 0
+    fi
+    echo "✖ no debug APK found on Cloud Shell." >&2
+    return 1
+  fi
   ls -lh "$LOCAL_OUT/app-debug.apk"
+}
+
+do_fetch_latest() {
+  echo "▶ [fetch-latest] recovering build log & debug APK (2G/reconnect mode)..."
+  fetch_build_log || true
+  [ -f "$LOCAL_OUT/last-build.log" ] && tail -20 "$LOCAL_OUT/last-build.log"
+  pull_latest_debug_apk || true
+}
+
+do_setup_profile() {
+  local prof="${1:-android}"
+  case "$prof" in
+    android)
+      do_setup
+      ;;
+    ml-llm)
+      echo "▶ [setup-profile] installing Python ML/LLM toolset in /tmp/offload-venv..."
+      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip huggingface_hub datasets transformers && echo PROFILE_ML_OK"
+      ;;
+    scraping)
+      echo "▶ [setup-profile] installing scraping toolset in /tmp/offload-venv..."
+      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip httpx beautifulsoup4 lxml && echo PROFILE_SCRAPING_OK"
+      ;;
+    general)
+      echo "▶ [setup-profile] checking general CLI tools (jq, ripgrep, git, python3)..."
+      gsh "$(remote_env)for t in git python3 curl jq rg; do command -v \$t >/dev/null && echo \"[OK] \$t\" || echo \"[MISSING] \$t\"; done"
+      ;;
+    *)
+      echo "Unknown profile: $prof (android|ml-llm|scraping|general)" >&2
+      exit 2
+      ;;
+  esac
 }
 
 do_build_release() {
@@ -290,10 +341,12 @@ do_clean_remote() {
 case "$ACTION" in
   probe) do_probe ;;
   setup) do_setup ;;
+  setup-profile) do_setup_profile "${1:-android}" ;;
   build-debug) do_build_debug ;;
   build-release) do_build_release ;;
+  fetch-latest) do_fetch_latest ;;
   preview) do_preview "$@" ;;
   custom) do_custom "$@" ;;
   clean-remote) do_clean_remote ;;
-  *) echo "Unknown action: $ACTION (probe|setup|build-debug|build-release|preview|custom|clean-remote)" >&2; exit 2 ;;
+  *) echo "Unknown action: $ACTION (probe|setup|setup-profile|build-debug|build-release|fetch-latest|preview|custom|clean-remote)" >&2; exit 2 ;;
 esac

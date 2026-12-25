@@ -1,9 +1,26 @@
-# Google Free-Tier Cloud Offload
+<p align="center">
+  <img src="icon.jpg" alt="Google Free-Tier Cloud Offload" width="220" />
+</p>
+
+<h1 align="center">Google Free-Tier Cloud Offload</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
+  <img src="https://img.shields.io/badge/AntiGem-Plugin%20v3-blue.svg" alt="AntiGem Plugin" />
+  <img src="https://img.shields.io/badge/Author-ImmortalBeggar-orange.svg" alt="Author" />
+</p>
 
 Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to Google's official free-tier cloud resources—saving battery, RAM, and local storage.
 
 **Author:** [ImmortalBeggar](https://github.com/ImmortalBeggar)  
 **License:** MIT
+
+## Workload Profiles & Slow-Network (2G) Mode
+
+- **Workload Profiles (`wizard.sh --profile <android|ml-llm|scraping|general>`):** Recommends and pre-installs matching cloud toolsets (Android SDK, Python ML venv, scraping tools like `httpx`/`beautifulsoup4`, or CLI utilities) so your cloud environment is ready on first use and evolves with what you build.
+- **Slow / Spotty Network (2G) Recovery:**
+  - **`shell.sh fetch-latest`**: If your SSH connection drops during a Cloud Shell build, reconnect and pull the finished `last-build.log` and `*-debug.apk` without re-uploading or re-running Gradle.
+  - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`**: Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.
 
 ## Motivation
 

@@ -67,8 +67,30 @@ case "$ACTION" in
     ZONE="${3:-us-west1-b}"
     "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="$CMD"
     ;;
+  bg)
+    JOB="${1:?Usage: vm.sh bg <job_name> <command> [vm_name] [zone]}"
+    CMD="${2:?Usage: vm.sh bg <job_name> <command> [vm_name] [zone]}"
+    VM_NAME="${3:-antigem-free-vm}"
+    ZONE="${4:-us-west1-b}"
+    SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
+    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="mkdir -p /tmp/offload-jobs && rm -f '/tmp/offload-jobs/$SAFE_JOB.rc' && nohup bash -c $(printf '%q' "$CMD; echo \$? > '/tmp/offload-jobs/$SAFE_JOB.rc'") > '/tmp/offload-jobs/$SAFE_JOB.log' 2>&1 < /dev/null & echo STARTED job=$SAFE_JOB pid=\$!"
+    ;;
+  job-status)
+    JOB="${1:?Usage: vm.sh job-status <job_name> [vm_name] [zone]}"
+    VM_NAME="${2:-antigem-free-vm}"
+    ZONE="${3:-us-west1-b}"
+    SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
+    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="if [ -f '/tmp/offload-jobs/$SAFE_JOB.rc' ]; then echo \"DONE exit=\$(cat '/tmp/offload-jobs/$SAFE_JOB.rc')\"; else echo 'RUNNING'; fi; tail -15 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
+    ;;
+  job-log)
+    JOB="${1:?Usage: vm.sh job-log <job_name> [vm_name] [zone]}"
+    VM_NAME="${2:-antigem-free-vm}"
+    ZONE="${3:-us-west1-b}"
+    SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
+    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="tail -60 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
+    ;;
   *)
-    echo "Usage: vm.sh {status|create|start|stop|ssh|exec} ..." >&2
+    echo "Usage: vm.sh {status|create|start|stop|ssh|exec|bg|job-status|job-log} ..." >&2
     exit 1
     ;;
 esac

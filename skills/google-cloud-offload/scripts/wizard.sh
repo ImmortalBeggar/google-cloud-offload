@@ -2,15 +2,22 @@
 # wizard.sh — Friendly one-sitting setup & OAuth wizard for google-cloud-offload.
 #
 # Usage:
-#   wizard.sh                      # interactive setup (choose modules or All, install deps, OAuth)
+#   wizard.sh                      # interactive setup (choose modules, profile, deps, OAuth)
+#   wizard.sh --help               # show usage
 #   wizard.sh --check              # non-interactive status check (AI-agent friendly)
 #   wizard.sh --install-deps [all] # install missing local packages in one shot (after user approval)
+#   wizard.sh --profile <type>     # configure cloud workload tools (android|ml-llm|scraping|general)
 #   wizard.sh --auth-gcloud        # start one-time Google Cloud browser OAuth login
 #   wizard.sh --auth-drive         # start one-time Google Drive (rclone) browser OAuth setup
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="${1:-interactive}"
+PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/google-cloud-offload/profile"
+
+show_help() {
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+}
 
 echo "=================================================="
 echo "  Google Free-Tier Cloud Offload — Setup Wizard"
@@ -52,6 +59,17 @@ print_status() {
   else
     echo "  [MISSING] rclone remote 'gdrive:'"
   fi
+  if [ -f "$PROFILE_FILE" ]; then
+    echo "  [INFO]    workload profile: $(cat "$PROFILE_FILE")"
+  fi
+}
+
+setup_profile() {
+  local prof="${1:-android}"
+  mkdir -p "$(dirname "$PROFILE_FILE")"
+  printf '%s\n' "$prof" > "$PROFILE_FILE"
+  echo "Saved workload profile '$prof' to $PROFILE_FILE"
+  bash "$SCRIPT_DIR/shell.sh" setup-profile "$prof"
 }
 
 install_missing_pkgs() {
@@ -132,6 +150,10 @@ auth_drive() {
 }
 
 case "$MODE" in
+  --help|-h)
+    show_help
+    exit 0
+    ;;
   --check)
     print_status
     echo
@@ -141,6 +163,10 @@ case "$MODE" in
   --install-deps)
     install_missing_pkgs 1 1
     install_gcloud
+    exit 0
+    ;;
+  --profile)
+    setup_profile "${2:-android}"
     exit 0
     ;;
   --auth-gcloud)
@@ -202,6 +228,20 @@ if [ "$WANT_DRIVE" = "1" ] && has_cmd rclone; then
     [[ "${ans:-y}" =~ ^[Yy]$ ]] && auth_drive
   fi
 fi
+
+echo
+echo "What do you usually code? (pre-installs recommended cloud tools):"
+echo "  1) android  — Android SDK, platform-tools & Compose preview CLI"
+echo "  2) ml-llm   — Python venv + huggingface_hub, datasets, transformers"
+echo "  3) scraping — Python venv + httpx, beautifulsoup4, lxml"
+echo "  4) general  — Skip extra cloud setup (check CLI basics only)"
+read -rp "Choose profile [1-4, or Enter to skip]: " pchoice || pchoice=""
+case "${pchoice:-}" in
+  1|android)  setup_profile android ;;
+  2|ml-llm)   setup_profile ml-llm ;;
+  3|scraping) setup_profile scraping ;;
+  4|general)  setup_profile general ;;
+esac
 
 echo
 echo "Setup complete! Quick test commands:"

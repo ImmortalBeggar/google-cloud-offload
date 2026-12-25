@@ -10,5 +10,11 @@
   },
   "repository": "https://github.com/ImmortalBeggar/google-cloud-offload",
   "license": "MIT",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "suggestedPrompts": [
+    "Run the google-cloud-offload setup wizard and check my cloud tools",
+    "Build my Android debug APK on Google Cloud Shell",
+    "Package my Python script as a GPU Colab notebook and push to Drive",
+    "Create an Always Free e2-micro VM and run a background job on it"
+  ]
 }

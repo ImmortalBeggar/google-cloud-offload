@@ -5,7 +5,7 @@ description: >-
   Python/ML workloads, and persistent lightweight tasks from AntiGem/Termux to
   Google's free-tier services: Cloud Shell (shell), Google Drive (drive),
   Google Colab (colab), and GCP Always Free e2-micro VMs (vm). Includes an
-  interactive setup wizard.
+  interactive setup wizard with workload profiles and 2G recovery tools.
 ---
 
 # google-cloud-offload
@@ -16,16 +16,17 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 
 1. Check environment status non-interactively (low token output):
    `bash skills/google-cloud-offload/scripts/wizard.sh --check`
-2. If prompting the user to pick modules via `ask_question`, use clean unnumbered labels with **All of them (Recommended)** first (`All of them (Recommended)`, `Cloud Shell`, `Google Drive`, `Google Colab`, `GCP Always Free VM`).
+2. If prompting the user to pick modules via `ask_question`, use clean unnumbered labels with **All of them (Recommended)** first (`All of them (Recommended)`, `Cloud Shell`, `Google Drive`, `Google Colab`, `GCP Always Free VM`), and optionally ask their primary workload profile (`android`, `ml-llm`, `scraping`, `general`) to pre-install matching cloud tools.
 3. After user approval, install missing packages in one sitting and run one-time browser OAuth:
    - `bash skills/google-cloud-offload/scripts/wizard.sh --install-deps`
+   - `bash skills/google-cloud-offload/scripts/wizard.sh --profile <android|ml-llm|scraping|general>`
    - `bash skills/google-cloud-offload/scripts/wizard.sh --auth-gcloud`
    - `bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive`
 
 ## Submodules
 
 - **`shell`** (Cloud Shell — Android builds & CLI):
-  `probe` | `setup` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `clean-remote`
+  `probe` | `setup` | `setup-profile <type>` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `fetch-latest` | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `clean-remote`
   Script: `bash skills/google-cloud-offload/scripts/shell.sh <action>`
 - **`drive`** (Google Drive via `rclone`):
   `status` | `push <src> [dest]` | `push-tar <dir> [dest]` | `pull <src> [dest]` | `pull-tar <arc> [dest]` | `ls [dir]`
@@ -33,15 +34,15 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 - **`colab`** (Google Colab notebooks):
   `status` | `new-notebook [--gpu] <script.py> [out.ipynb]` | `push [--gpu] <file> [remote_dir]`
   Script: `bash skills/google-cloud-offload/scripts/colab.sh <action>`
-- **`vm`** (GCP Always Free `e2-micro` VM):
-  `status` | `create [name] [zone]` | `start [name] [zone]` | `stop [name] [zone]` | `ssh [name] [zone]` | `exec <cmd> [name] [zone]`
+- **`vm`** (GCP Always Free `e2-micro` VM — supports 2G detached jobs):
+  `status` | `create [name] [zone]` | `start [name] [zone]` | `stop [name] [zone]` | `ssh [name] [zone]` | `exec <cmd> [name] [zone]` | `bg <job> <cmd> [name] [zone]` | `job-status <job> [name] [zone]` | `job-log <job> [name] [zone]`
   Script: `bash skills/google-cloud-offload/scripts/vm.sh <action>`
 
 ## Agent Efficiency & Token-Saving Rules
 
 1. **Probe once:** Run `shell.sh probe` before `setup`. Skip `setup` if SDK is already present.
 2. **Never read full logs:** On build failure, `shell.sh` already prints the last 40 lines. Only inspect `./build/remote-outputs/last-build.log` with `tail -40` or `grep -E "ERROR|FAILURE"`.
-3. **Never poll Cloud Shell:** Each `gcloud cloud-shell ssh` opens a tunnel. Run one build/command and wait for completion.
+3. **Never poll Cloud Shell:** Each `gcloud cloud-shell ssh` opens a tunnel. Run one build/command and wait for completion. On a dropped 2G connection, use `shell.sh fetch-latest` (or `vm.sh bg` + `vm.sh job-status` for long tasks).
 4. **Stop retry loops:** If `probe` fails twice (`Tunnel stopped` / auth error) or a build fails 2–3 times for the same reason, stop and ask the user. On OOM (`exit 137`), retry once with `shell.sh custom assembleDebug --no-daemon`.
 
 ## Critical Warnings & Common Pitfalls

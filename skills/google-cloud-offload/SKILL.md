@@ -26,7 +26,7 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 ## Submodules
 
 - **`shell`** (Cloud Shell — Android builds & CLI):
-  `probe` | `setup` | `setup-profile <type>` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `fetch-latest` | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `clean-remote`
+  `probe` | `setup` | `setup-profile <type>` | `accounts` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `fetch-latest` | `find-pull <name> [dir]` | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `stop` | `clean-remote`
   Script: `bash skills/google-cloud-offload/scripts/shell.sh <action>`
 - **`drive`** (Google Drive via `rclone`):
   `status` | `push <src> [dest]` | `push-tar <dir> [dest]` | `pull <src> [dest]` | `pull-tar <arc> [dest]` | `ls [dir]`

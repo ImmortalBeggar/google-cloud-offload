@@ -5,12 +5,15 @@
 #   shell.sh probe
 #   shell.sh setup
 #   shell.sh setup-profile <android|ml-llm|scraping|general>
+#   shell.sh accounts               # list authenticated gcloud accounts
 #   shell.sh build-debug
 #   shell.sh build-release          # needs ALLOW_REMOTE_KEYSTORE=1
 #   shell.sh fetch-latest           # recover log + APK after a 2G SSH drop
+#   shell.sh find-pull <name> [dir] # search ~ and /tmp on Cloud Shell and pull match
 #   shell.sh preview --list
 #   shell.sh preview --fqn=<Fqn> [--variant=:app]
 #   shell.sh custom <gradle args...>
+#   shell.sh stop                   # kill stuck local cloud-shell ssh processes (saves battery & quota)
 #   shell.sh clean-remote
 #
 # Env overrides:
@@ -83,7 +86,14 @@ CMDLINE_URL="${ANDROID_CMDLINE_ZIP:-https://dl.google.com/android/repository/com
 # --- gcloud wrapper: forwards stdin; stderr is left to the terminal ---
 gsh() {
   # $1 = remote shell command (single string)
-  "$GCLOUD" cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1"
+  # Numeric core.project breaks `gcloud cloud-shell ssh`; pass --project="" if numeric.
+  local proj_flag=()
+  local cur_proj
+  cur_proj="$("$GCLOUD" config get-value core/project 2>/dev/null | tail -1 || true)"
+  if [[ "$cur_proj" =~ ^[0-9]+$ ]]; then
+    proj_flag=(--project="")
+  fi
+  "$GCLOUD" "${proj_flag[@]}" cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1"
 }
 
 remote_env() {
@@ -338,15 +348,55 @@ do_clean_remote() {
   gsh "$(remote_env)rm -rf '$REMOTE_BASE' '$REMOTE_GRADLE_HOME' '$REMOTE_SDK' /tmp/last-build.log /tmp/preview.log; echo CLEAN_OK"
 }
 
+do_accounts() {
+  "$GCLOUD" auth list --format="table(account,status)"
+}
+
+do_stop() {
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -f "cloud-shell ssh.*--account=$ACCOUNT" 2>/dev/null || true
+    echo "Stopped any local Cloud Shell SSH tunnels for $ACCOUNT (VM will auto-suspend)."
+  else
+    echo "pkill not found; close any hung gcloud ssh processes manually." >&2
+  fi
+}
+
+do_find_pull() {
+  local pat="${1:?Usage: shell.sh find-pull <filename_or_substring> [local_dir]}"
+  local dest="${2:-$LOCAL_OUT}"
+  mkdir -p "$dest"
+  local matches
+  matches="$(gsh "$(remote_env)find ~ /tmp -maxdepth 5 -type f -iname '*${pat}*' ! -path '*/.git/*' ! -path '*/.cache/*' ! -path '*/node_modules/*' ! -path '*/.gradle/*' 2>/dev/null | head -n 20" || true)"
+  if [ -z "$matches" ]; then
+    echo "No remote files matching '$pat' in ~ or /tmp." >&2
+    return 1
+  fi
+  local count
+  count="$(printf '%s\n' "$matches" | wc -l | tr -d ' ')"
+  if [ "$count" -eq 1 ]; then
+    local rfile fname
+    rfile="$matches"
+    fname="$(basename "$rfile")"
+    echo "▶ [find-pull] 1 match: $rfile"
+    pull_file "$rfile" "$dest/$fname"
+  else
+    echo "Multiple matches ($count) — re-run with a more specific name:"
+    printf '%s\n' "$matches"
+  fi
+}
+
 case "$ACTION" in
   probe) do_probe ;;
   setup) do_setup ;;
   setup-profile) do_setup_profile "${1:-android}" ;;
+  accounts) do_accounts ;;
   build-debug) do_build_debug ;;
   build-release) do_build_release ;;
   fetch-latest) do_fetch_latest ;;
+  find-pull) do_find_pull "$@" ;;
   preview) do_preview "$@" ;;
   custom) do_custom "$@" ;;
+  stop) do_stop ;;
   clean-remote) do_clean_remote ;;
-  *) echo "Unknown action: $ACTION (probe|setup|setup-profile|build-debug|build-release|fetch-latest|preview|custom|clean-remote)" >&2; exit 2 ;;
+  *) echo "Unknown action: $ACTION (probe|setup|setup-profile|accounts|build-debug|build-release|fetch-latest|find-pull|preview|custom|stop|clean-remote)" >&2; exit 2 ;;
 esac

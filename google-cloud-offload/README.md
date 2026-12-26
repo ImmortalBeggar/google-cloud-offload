@@ -86,6 +86,8 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 
 - **Independent Project:** Not affiliated with, sponsored by, or endorsed by Google LLC. Uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
 - **Your Credentials Stay Private & Local:** No API keys, OAuth client secrets, or tokens are bundled in this plugin. Every user authenticates locally on their own device (`~/.config/gcloud` for `shell`/`vm`/`preview`, and `~/.config/rclone/rclone.conf` for `drive`).
-- **7-Day Testing Token Note:** If your personal Google Drive OAuth app stays in **Testing** mode, Google expires refresh tokens every ~7 days; just run `rclone config reconnect gdrive:` when prompted (takes one tap), or publish your personal OAuth app if desired.
+- **7-Day Testing Token vs. Published App (Your Choice):**
+  - **Stay in *Testing* (simpler setup):** No Branding setup required, but Google expires refresh tokens roughly every **7 days**. Just run `rclone config reconnect gdrive:` (or `wizard.sh --auth-drive`) to re-tap in seconds.
+  - **Click *Publish app* ("In production" — recommended for daily use):** Fill in the basic **Branding** fields (App name + your email) and click **Publish app** on **Audience** (no Google verification review needed for personal use under the 100-user cap). This removes the 7-day expiry permanently—on first sign-in, tap **Advanced → Go to \<app\> (unsafe) → Continue**.
 
 

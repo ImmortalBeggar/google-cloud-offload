@@ -11,12 +11,22 @@ if ! command -v rclone >/dev/null 2>&1; then
   exit 2
 fi
 
+run_rclone() {
+  local out rc=0
+  out="$(rclone "$@" 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qiE 'invalid_grant|token expired|empty token'; then
+    echo "HINT: Google Drive OAuth token expired or missing. Re-authorize in one tap:" >&2
+    echo "  rclone config reconnect ${REMOTE}:" >&2
+  fi
+  return "$rc"
+}
+
 case "$ACTION" in
   status)
     if rclone listremotes | grep -q "^${REMOTE}:"; then
-      if rclone about "${REMOTE}:" >/dev/null 2>&1; then
+      if run_rclone about "${REMOTE}:"; then
         echo "OK: rclone remote '${REMOTE}:' is configured and authorized."
-        rclone about "${REMOTE}:" 2>/dev/null || true
       else
         echo "ERROR: rclone remote '${REMOTE}:' has no valid OAuth token. Re-run: wizard.sh --auth-drive" >&2
         exit 2
@@ -29,7 +39,7 @@ case "$ACTION" in
   push)
     SRC="${1:?Usage: drive.sh push <local_path> [remote_dir]}"
     DEST="${2:-antigem-offload}"
-    rclone copy "$SRC" "${REMOTE}:${DEST}" --progress
+    run_rclone copy "$SRC" "${REMOTE}:${DEST}" --progress
     ;;
   push-tar)
     SRC="${1:?Usage: drive.sh push-tar <local_dir> [remote_dir]}"
@@ -38,13 +48,13 @@ case "$ACTION" in
     TMP_ARC="${TMPDIR:-/tmp}/${NAME}"
     trap 'rm -f "$TMP_ARC"' EXIT
     tar -czf "$TMP_ARC" -C "$(dirname "$SRC")" "$(basename "$SRC")"
-    rclone copy "$TMP_ARC" "${REMOTE}:${DEST}" --progress
+    run_rclone copy "$TMP_ARC" "${REMOTE}:${DEST}" --progress
     echo "OK: archived and uploaded ${NAME} -> ${REMOTE}:${DEST}"
     ;;
   pull)
     SRC="${1:?Usage: drive.sh pull <remote_path> [local_dir]}"
     DEST="${2:-.}"
-    rclone copy "${REMOTE}:${SRC}" "$DEST" --progress
+    run_rclone copy "${REMOTE}:${SRC}" "$DEST" --progress
     ;;
   pull-tar)
     SRC="${1:?Usage: drive.sh pull-tar <remote_archive> [local_dir]}"
@@ -52,14 +62,14 @@ case "$ACTION" in
     TMP_DIR="${TMPDIR:-/tmp}/gdrive-pull-$$"
     mkdir -p "$TMP_DIR" "$DEST"
     trap 'rm -rf "$TMP_DIR"' EXIT
-    rclone copy "${REMOTE}:${SRC}" "$TMP_DIR" --progress
+    run_rclone copy "${REMOTE}:${SRC}" "$TMP_DIR" --progress
     ARC_FILE="$TMP_DIR/$(basename "$SRC")"
     tar -xzf "$ARC_FILE" -C "$DEST"
     echo "OK: extracted $(basename "$SRC") -> $DEST"
     ;;
   ls)
     DIR="${1:-antigem-offload}"
-    rclone ls "${REMOTE}:${DIR}"
+    run_rclone ls "${REMOTE}:${DIR}"
     ;;
   *)
     echo "Usage: drive.sh {status|push|push-tar|pull|pull-tar|ls}" >&2

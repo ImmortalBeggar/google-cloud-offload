@@ -98,9 +98,31 @@ print(txt[:12000])
         ;;
     esac
     ;;
+  net-check)
+    URL="${1:-https://dl.google.com/robots.txt}"
+    stats=""
+    rc=0
+    stats="$(curl -fsSL -o /dev/null --max-time 6 -w '%{time_connect} %{speed_download}' "$URL" 2>/dev/null)" || rc=$?
+    if [ "$rc" -ne 0 ] || [ -z "$stats" ]; then
+      echo "NET_MODE=OFFLINE"
+      echo "RECOMMENDATION: Network unreachable. Use offline/local AntiGem tools; avoid Cloud calls and browser OAuth."
+      return 10
+    fi
+    python3 - "$stats" <<'PY'
+import sys
+t_conn, spd = map(float, sys.argv[1].split())
+kb_s = spd / 1024.0
+if t_conn > 1.2 or kb_s < 32.0:
+    print(f"NET_MODE=LOW_2G connect_s={t_conn:.2f} speed_kbs={kb_s:.1f}")
+    print("RECOMMENDATION: Slow 2G link detected. Avoid heavy browser OAuth pages; use GSH_TIMEOUT=90, 'vm.sh bg' for long tasks, 'drive.sh push-tar' for archives, 'research.sh fetch --text', or fall back to offline AntiGem.")
+else:
+    print(f"NET_MODE=GOOD connect_s={t_conn:.2f} speed_kbs={kb_s:.1f}")
+PY
+    ;;
   help|*)
     cat <<'EOF'
 Usage: research.sh <action> ...
+  net-check [url]                     Tiny (<10 KB) network speed check (OFFLINE / LOW_2G / GOOD)
   fetch [--text] <url> [out_file]     Resumable download (aria2c/curl) or clean text fetch
   search <pattern> [dir]              Fast code/text search (rg/grep)
   tunnel <reverse|local> <lp> <rp> [vm] [zone]

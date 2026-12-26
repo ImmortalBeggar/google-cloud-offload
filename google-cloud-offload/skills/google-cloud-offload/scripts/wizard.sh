@@ -5,6 +5,7 @@
 #   wizard.sh                      # interactive setup (choose modules, profile, deps, OAuth)
 #   wizard.sh --help               # show usage
 #   wizard.sh --check              # non-interactive status check (AI-agent friendly)
+#   wizard.sh --net-check          # tiny (<10 KB) network speed check (OFFLINE / LOW_2G / GOOD)
 #   wizard.sh --install-deps [all] # install missing local packages in one shot (after user approval)
 #   wizard.sh --profile <type>     # configure cloud workload tools (android|ml-llm|scraping|general)
 #   wizard.sh --auth-gcloud        # start one-time Google Cloud browser OAuth login
@@ -173,6 +174,10 @@ case "$MODE" in
     echo
     echo "Non-interactive check complete."
     exit 0
+    ;;
+  --net-check)
+    bash "$SCRIPT_DIR/research.sh" net-check
+    exit $?
     ;;
   --install-deps)
     install_missing_pkgs 1 1

@@ -82,8 +82,10 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 - **Billing / Card Verification Required Once:** Unlike Cloud Shell, Drive, and Colab (which need **no credit card**), Google Cloud Compute Engine requires an active **Billing Account (card verification)** on your GCP project before `vm.sh create` will work—even for Always Free `e2-micro` VMs. If you don't have a card, stick to `shell`, `drive`, `colab`, and `research`.
 - **Always Free Rules (Avoid Accidental Billing):** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) qualifies for the Always Free tier. `vm.sh create` blocks non-free zones by default unless `FORCE_NON_FREE_ZONE=1` is set.
 
-## Disclaimer
+## Disclaimer & Privacy
 
-This is an independent, MIT-licensed community project and is not affiliated with, sponsored by, or endorsed by Google LLC. It uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
+- **Independent Project:** Not affiliated with, sponsored by, or endorsed by Google LLC. Uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
+- **Your Credentials Stay Private & Local:** No API keys, OAuth client secrets, or tokens are bundled in this plugin. Every user authenticates locally on their own device (`~/.config/gcloud` for `shell`/`vm`/`preview`, and `~/.config/rclone/rclone.conf` for `drive`).
+- **7-Day Testing Token Note:** If your personal Google Drive OAuth app stays in **Testing** mode, Google expires refresh tokens every ~7 days; just run `rclone config reconnect gdrive:` when prompted (takes one tap), or publish your personal OAuth app if desired.
 
 

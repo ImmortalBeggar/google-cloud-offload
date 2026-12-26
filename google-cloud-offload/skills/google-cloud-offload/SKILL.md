@@ -41,12 +41,13 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
   `fetch [--text] <url> [out]` (uses `aria2c -c` / `curl -C -`) | `search <pattern> [dir]` (`rg`/`grep`) | `tunnel <reverse|local> <lp> <rp> [vm] [zone]`
   Script: `bash skills/google-cloud-offload/scripts/research.sh <action>`
 
-## Agent Efficiency & Token-Saving Rules
+## Agent Efficiency & Offline-First Fallback Rules
 
-1. **Probe once:** Run `shell.sh probe` before `setup`. Skip `setup` if SDK is already present.
-2. **Never read full logs:** On build failure, `shell.sh` already prints the last 40 lines. Only inspect `./build/remote-outputs/last-build.log` with `tail -40` or `grep -E "ERROR|FAILURE"`.
-3. **Never poll Cloud Shell:** Each `gcloud cloud-shell ssh` opens a tunnel. Run one build/command and wait for completion. On a dropped 2G connection, use `shell.sh fetch-latest` (or `vm.sh bg` + `vm.sh job-status` for long tasks).
-4. **Stop retry loops:** If `probe` fails twice (`Tunnel stopped` / auth error) or a build fails 2–3 times for the same reason, stop and ask the user. On OOM (`exit 137`), retry once with `shell.sh custom assembleDebug --no-daemon`.
+1. **Offload is optional—prefer offline on failure:** If `shell.sh` / `drive.sh` / `vm.sh` fails on 2G or prints `OFFLOAD_ERR=NETWORK | AUTH_OR_POLICY | QUOTA_EXCEEDED | DISK_FULL`, **stop immediately**. Explain the exact cause to the user, recommend doing the task with **offline/local AntiGem** tools (`./gradlew`, local Termux/chroot) to save tokens and data, and only offer Cloud recovery options (`GSHELL_ACCOUNT=...`, `shell.sh clean-remote`, `wizard.sh --auth-gcloud`, or retry later) if they want to retry Cloud.
+2. **Probe once (with optional 2G cap):** Run `GSH_TIMEOUT=90 shell.sh probe` before `setup`. Skip `setup` if SDK is already present.
+3. **Never read full logs:** On build failure, `shell.sh` prints the last 40 lines. Only inspect `./build/remote-outputs/last-build.log` with `tail -40` or `grep -E "ERROR|FAILURE"`.
+4. **Never poll Cloud Shell:** Each `gcloud cloud-shell ssh` opens a tunnel. Run one build/command and wait. On a dropped 2G connection, run `shell.sh stop` then `shell.sh fetch-latest` (or `vm.sh bg` + `vm.sh job-status` for long tasks).
+5. **Stop retry loops:** On OOM (`exit 137`), retry once with `shell.sh custom assembleDebug --no-daemon`; after 2 failures, switch to offline AntiGem or ask the user.
 
 ## Critical Warnings & Common Pitfalls
 

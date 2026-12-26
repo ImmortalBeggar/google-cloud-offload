@@ -18,7 +18,8 @@ Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to
 ## Workload Profiles & Slow-Network (2G) Mode
 
 - **Workload Profiles (`wizard.sh --profile <android|ml-llm|scraping|general>`):** Recommends and pre-installs matching cloud toolsets (Android SDK, Python ML venv, scraping tools like `httpx`/`beautifulsoup4`, or CLI utilities) so your cloud environment is ready on first use and evolves with what you build.
-- **Slow / Spotty Network (2G / Train Travel) Recovery:**
+- **Slow / Spotty Network (2G / Train Travel) & Graceful Offline Fallback:**
+  - **Smart Error Detection (`OFFLOAD_ERR=...`):** `shell.sh` classifies Cloud failures (`NETWORK`, `AUTH_OR_POLICY`, `QUOTA_EXCEEDED`, `DISK_FULL`) with exit codes `10`–`13` so agents stop immediately instead of wasting tokens/data retrying, recommend continuing with **offline/local AntiGem**, and offer targeted recovery options (`GSHELL_ACCOUNT=...`, `clean-remote`, `wizard.sh --auth-gcloud`, or `GSH_TIMEOUT=90`).
   - **`shell.sh stop`**: Kills orphaned local `gcloud cloud-shell ssh` tunnels after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
   - **`shell.sh fetch-latest` & `shell.sh find-pull <name>`**: If your SSH connection drops during a Cloud Shell build or you need a file from `~` / `/tmp`, reconnect and pull the finished log/APK or search & pull in one command.
   - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`**: Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.

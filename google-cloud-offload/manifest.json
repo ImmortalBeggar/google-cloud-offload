@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "id": "google-cloud-offload",
   "name": "Google Free-Tier Cloud Offload",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offload heavy Android Gradle builds, Compose previews, Python/ML workloads, and storage from mobile/Termux to Google's free-tier services: Cloud Shell, Google Drive, Google Colab, and GCP e2-micro Always Free VMs. Includes an interactive setup wizard.",
   "author": "ImmortalBeggar",
   "license": "MIT",

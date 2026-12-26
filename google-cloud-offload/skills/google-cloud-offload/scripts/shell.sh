@@ -83,7 +83,33 @@ ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-${SDK_VER}}"
 ANDROID_BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-${SDK_VER}.0.0}"
 CMDLINE_URL="${ANDROID_CMDLINE_ZIP:-https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip}"
 
-# --- gcloud wrapper: forwards stdin; stderr is left to the terminal ---
+# --- error classification & graceful offline fallback ---
+classify_gsh_error() {
+  local errlog="$1"
+  [ -s "$errlog" ] || return 0
+  local msg
+  msg="$(cat "$errlog")"
+  if printf '%s' "$msg" | grep -qiE 'usage limit|quota|exceeded|50 hours'; then
+    echo "OFFLOAD_ERR=QUOTA_EXCEEDED: Cloud Shell free weekly quota may be exhausted." >&2
+    echo "FALLBACK: Use offline/local AntiGem (./gradlew assembleDebug), or switch accounts with GSHELL_ACCOUNT=<email>." >&2
+    return 12
+  elif printf '%s' "$msg" | grep -qiE 'no space left on device|disk full|ENOSPC'; then
+    echo "OFFLOAD_ERR=DISK_FULL: Cloud Shell disk/overlay is full." >&2
+    echo "FALLBACK: Use offline/local AntiGem, or run 'shell.sh clean-remote' to free Cloud Shell /tmp." >&2
+    return 13
+  elif printf '%s' "$msg" | grep -qiE 'reauth|auth login|terms of service|permission_denied|unauthorized|token.*expired|invalid_grant'; then
+    echo "OFFLOAD_ERR=AUTH_OR_POLICY: Google Cloud auth or updated Terms/Policy acceptance needed." >&2
+    echo "FALLBACK: Continue offline in AntiGem now, or re-auth later with 'wizard.sh --auth-gcloud' (or open Cloud Shell in browser once to accept updated terms)." >&2
+    return 11
+  elif printf '%s' "$msg" | grep -qiE 'timed out|timeout|tunnel stopped|connection closed|connection reset|could not resolve|network is unreachable|temporary failure'; then
+    echo "OFFLOAD_ERR=NETWORK: 2G/network drop or Cloud Shell tunnel timeout." >&2
+    echo "FALLBACK: Switch to offline/local AntiGem tools instead of wasting tokens retrying, or retry when signal improves ('shell.sh stop' cleans stale tunnels; 'shell.sh fetch-latest' recovers finished builds)." >&2
+    return 10
+  fi
+  return 0
+}
+
+# --- gcloud wrapper: forwards stdin; captures stderr to diagnose 2G/quota/auth failures ---
 gsh() {
   # $1 = remote shell command (single string)
   # Numeric core.project breaks `gcloud cloud-shell ssh`; pass --project="" if numeric.
@@ -93,7 +119,22 @@ gsh() {
   if [[ "$cur_proj" =~ ^[0-9]+$ ]]; then
     proj_flag=(--project="")
   fi
-  "$GCLOUD" "${proj_flag[@]}" cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1"
+  local errlog rc=0
+  errlog="$(mktemp "${TMPDIR:-/tmp}/gsh_err.XXXXXX")"
+  if command -v timeout >/dev/null 2>&1 && [ "${GSH_TIMEOUT:-0}" -gt 0 ] 2>/dev/null; then
+    timeout "${GSH_TIMEOUT}" "$GCLOUD" "${proj_flag[@]}" cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1" 2>"$errlog" || rc=$?
+  else
+    "$GCLOUD" "${proj_flag[@]}" cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1" 2>"$errlog" || rc=$?
+  fi
+  [ -s "$errlog" ] && cat "$errlog" >&2
+  if [ "$rc" -ne 0 ]; then
+    local class_rc=0
+    classify_gsh_error "$errlog" || class_rc=$?
+    rm -f "$errlog"
+    [ "$class_rc" -ne 0 ] && return "$class_rc"
+    return "$rc"
+  fi
+  rm -f "$errlog"
 }
 
 remote_env() {

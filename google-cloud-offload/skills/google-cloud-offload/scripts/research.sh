@@ -99,10 +99,10 @@ print(txt[:12000])
     esac
     ;;
   net-check)
-    URL="${1:-https://dl.google.com/robots.txt}"
+    URL="${1:-https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip}"
     stats=""
     rc=0
-    stats="$(curl -fsSL -o /dev/null --max-time 6 -w '%{time_connect} %{speed_download}' "$URL" 2>/dev/null)" || rc=$?
+    stats="$(curl -fsSL -r 0-65535 --max-filesize 131072 -o /dev/null --max-time 6 -w '%{time_connect} %{speed_download}' "$URL" 2>/dev/null)" || rc=$?
     if [ "$rc" -ne 0 ] || [ -z "$stats" ]; then
       echo "NET_MODE=OFFLINE"
       echo "RECOMMENDATION: Network unreachable. Use offline/local AntiGem tools; avoid Cloud calls and browser OAuth."

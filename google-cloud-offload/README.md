@@ -1,0 +1,86 @@
+<p align="center">
+  <img src="icon.jpg" alt="Google Free-Tier Cloud Offload" width="220" />
+</p>
+
+<h1 align="center">Google Free-Tier Cloud Offload</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
+  <img src="https://img.shields.io/badge/AntiGem-Plugin%20v3-blue.svg" alt="AntiGem Plugin" />
+  <img src="https://img.shields.io/badge/Author-ImmortalBeggar-orange.svg" alt="Author" />
+</p>
+
+Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to Google's official free-tier cloud resources—saving battery, RAM, and local storage.
+
+**Author:** [ImmortalBeggar](https://github.com/ImmortalBeggar)  
+**License:** MIT
+
+## Workload Profiles & Slow-Network (2G) Mode
+
+- **Workload Profiles (`wizard.sh --profile <android|ml-llm|scraping|general>`):** Recommends and pre-installs matching cloud toolsets (Android SDK, Python ML venv, scraping tools like `httpx`/`beautifulsoup4`, or CLI utilities) so your cloud environment is ready on first use and evolves with what you build.
+- **Slow / Spotty Network (2G / Train Travel) Recovery:**
+  - **`shell.sh stop`**: Kills orphaned local `gcloud cloud-shell ssh` tunnels after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
+  - **`shell.sh fetch-latest` & `shell.sh find-pull <name>`**: If your SSH connection drops during a Cloud Shell build or you need a file from `~` / `/tmp`, reconnect and pull the finished log/APK or search & pull in one command.
+  - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`**: Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.
+  - **`research.sh fetch <url>`**: Uses `aria2c -c` / `curl -C -` for resumable downloads over unstable mobile connections.
+
+## Motivation
+
+Mobile-first and Termux developers shouldn't need an expensive laptop or desktop to compile Android apps, run Python/ML experiments, or keep lightweight tools online. This plugin turns Google's official free-tier services into a seamless, AI-friendly offload layer right from your phone.
+
+## Modules
+
+| Module | Service | Free Tier | Card Required? | Best For |
+| :--- | :--- | :--- | :--- | :--- |
+| `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | **No** | Android Gradle builds, Compose `@Preview` rendering, heavy CLI tasks |
+| `drive` | Google Drive (`rclone`) | 15 GB storage | **No** | Offloading APKs, Gradle caches, datasets, and backups |
+| `colab` | Google Colab | Free CPU / T4 GPU | **No** | Python/ML/research scripts & notebooks |
+| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | **Yes** (GCP billing verification) | Persistent lightweight Linux VM, webhooks, always-on services, SSH tunnels |
+| `research` | Local/VM Researcher Utilities | Built-in (`aria2c`/`curl`, `rg`/`grep`, SSH `-R`/`-L`) | **No** (except VM tunnels) | Resumable downloads, clean HTML-to-text fetch, fast search, VM reverse tunnels |
+
+## Quick Start
+
+Run the interactive setup wizard:
+
+```bash
+bash skills/google-cloud-offload/scripts/wizard.sh
+```
+
+The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`), verifies authentication, and walks you through enabling only the modules you need.
+
+## Free-Tier Limits, Common Pitfalls & Solutions
+
+### Google Cloud Shell (`shell`)
+- **NEVER Run Heartbeat / Keep-Alive / Persistent Servers on Cloud Shell:**
+  - Silently drains your ~50 hr/week free quota and can lock you out of Cloud Shell for the rest of the week.
+  - Violates Cloud Shell's interactive-use terms and risks service suspension on your Google account.
+  - Leaves background processes eating the 7 GB RAM limit, causing Gradle builds to OOM (`exit 137`).
+  - **Use `vm` (`e2-micro` Always Free)** instead for bots, webhooks, or always-on services.
+- **Quota & Auto-Suspend:** Cloud Shell auto-suspends when idle or on exit to preserve your weekly quota.
+- **First SSH Takes 10–30s / Times Out:** A suspended Cloud Shell VM needs 10–30 seconds to wake up. If the first `probe` times out, wait ~15s and retry once (don't loop).
+- **Gradle OOM (`exit 137`):** Run `shell.sh custom assembleDebug --no-daemon` to free daemon RAM.
+- **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full (which breaks `sdkmanager` and `java` prefs), `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
+- **VM Recycling (`NO_SDK`):** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
+- **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.
+
+### Google Drive (`drive`)
+- **API Rate Limits on Small Files:** Google Drive's free API throttles rapid creation of many small files. Use `drive.sh push-tar <dir>` to bundle them into a single `.tar.gz` before uploading.
+- **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit. Fix it permanently by creating a free **Desktop App** OAuth Client ID in Google Cloud Console (enable *Google Drive API*, add yourself as a Test User) and running:
+  ```bash
+  GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
+  ```
+- **Browser Doesn't Auto-Open on Termux:** Tap or paste the `http://127.0.0.1:53682/auth?...` URL printed by `wizard.sh --auth-drive` directly into your phone browser.
+- **Multiple Accounts:** Set `GDRIVE_REMOTE=gdrive2` to target a different `rclone` remote.
+
+### Google Colab (`colab`)
+- **Session Timeouts:** Free Colab runtimes disconnect after ~90 minutes idle or 12 hours max. Mount Drive (`drive.mount('/content/drive')`) and save checkpoints/outputs there so nothing is lost.
+
+### GCP `e2-micro` (`vm`)
+- **Billing / Card Verification Required Once:** Unlike Cloud Shell, Drive, and Colab (which need **no credit card**), Google Cloud Compute Engine requires an active **Billing Account (card verification)** on your GCP project before `vm.sh create` will work—even for Always Free `e2-micro` VMs. If you don't have a card, stick to `shell`, `drive`, `colab`, and `research`.
+- **Always Free Rules (Avoid Accidental Billing):** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) qualifies for the Always Free tier. `vm.sh create` blocks non-free zones by default unless `FORCE_NON_FREE_ZONE=1` is set.
+
+## Disclaimer
+
+This is an independent, MIT-licensed community project and is not affiliated with, sponsored by, or endorsed by Google LLC. It uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
+
+

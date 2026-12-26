@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.jpg" alt="Google Free-Tier Cloud Offload" width="220" />
+  <img src="google-cloud-offload/icon.jpg" alt="Google Free-Tier Cloud Offload" width="220" />
 </p>
 
 <h1 align="center">Google Free-Tier Cloud Offload</h1>

@@ -2,7 +2,7 @@
   "name": "ImmortalBeggar Plugins",
   "plugins": [
     {
-      "path": "",
+      "path": "google-cloud-offload",
       "id": "google-cloud-offload",
       "name": "Google Free-Tier Cloud Offload",
       "version": "1.0.0",

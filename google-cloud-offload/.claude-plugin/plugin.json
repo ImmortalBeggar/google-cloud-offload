@@ -1,0 +1,20 @@
+{
+  "name": "google-cloud-offload",
+  "displayName": "Google Free-Tier Cloud Offload",
+  "version": "1.0.0",
+  "description": "Offload heavy Android Gradle builds, Compose previews, Python/ML workloads, and storage from mobile/Termux to Google's free-tier services: Cloud Shell, Google Drive, Google Colab, and GCP e2-micro Always Free VMs.",
+  "logo": "icon.jpg",
+  "author": {
+    "name": "ImmortalBeggar",
+    "url": "https://github.com/ImmortalBeggar"
+  },
+  "repository": "https://github.com/ImmortalBeggar/google-cloud-offload",
+  "license": "MIT",
+  "skills": "./skills/",
+  "suggestedPrompts": [
+    "Run the google-cloud-offload setup wizard and check my cloud tools",
+    "Build my Android debug APK on Google Cloud Shell",
+    "Package my Python script as a GPU Colab notebook and push to Drive",
+    "Create an Always Free e2-micro VM and run a background job on it"
+  ]
+}

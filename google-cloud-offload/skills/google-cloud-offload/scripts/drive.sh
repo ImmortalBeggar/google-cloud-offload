@@ -14,10 +14,15 @@ fi
 case "$ACTION" in
   status)
     if rclone listremotes | grep -q "^${REMOTE}:"; then
-      echo "OK: rclone remote '${REMOTE}:' is configured."
-      rclone about "${REMOTE}:" 2>/dev/null || true
+      if rclone about "${REMOTE}:" >/dev/null 2>&1; then
+        echo "OK: rclone remote '${REMOTE}:' is configured and authorized."
+        rclone about "${REMOTE}:" 2>/dev/null || true
+      else
+        echo "ERROR: rclone remote '${REMOTE}:' has no valid OAuth token. Re-run: wizard.sh --auth-drive" >&2
+        exit 2
+      fi
     else
-      echo "WARN: rclone remote '${REMOTE}:' not found. Run: rclone config" >&2
+      echo "WARN: rclone remote '${REMOTE}:' not found. Run: wizard.sh --auth-drive" >&2
       exit 2
     fi
     ;;

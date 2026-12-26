@@ -55,7 +55,11 @@ print_status() {
     echo "  [MISSING] gcloud"
   fi
   if has_cmd rclone && rclone listremotes 2>/dev/null | grep -q '^gdrive:'; then
-    echo "  [OK]      rclone remote 'gdrive:'"
+    if rclone config show gdrive: 2>/dev/null | grep -qE '^\s*token\s*='; then
+      echo "  [OK]      rclone remote 'gdrive:'"
+    else
+      echo "  [MISSING] rclone remote 'gdrive:' (empty/expired token — run: wizard.sh --auth-drive)"
+    fi
   else
     echo "  [MISSING] rclone remote 'gdrive:'"
   fi
@@ -132,8 +136,15 @@ auth_drive() {
     echo "ERROR: rclone is not installed. Run: wizard.sh --install-deps" >&2
     return 2
   fi
+  local has_remote=0 has_token=0
   if rclone listremotes 2>/dev/null | grep -q '^gdrive:'; then
-    echo "OK: rclone remote 'gdrive:' is already configured."
+    has_remote=1
+    if rclone config show gdrive: 2>/dev/null | grep -qE '^\s*token\s*='; then
+      has_token=1
+    fi
+  fi
+  if [ "$has_remote" = "1" ] && [ "$has_token" = "1" ] && [ -z "${GDRIVE_CLIENT_ID:-}" ]; then
+    echo "OK: rclone remote 'gdrive:' is already configured and authorized."
     return 0
   fi
   echo "Starting Google Drive one-time browser OAuth for remote 'gdrive:'..."
@@ -145,8 +156,11 @@ auth_drive() {
   if [ -n "${GDRIVE_CLIENT_ID:-}" ] && [ -n "${GDRIVE_CLIENT_SECRET:-}" ]; then
     extra_args=(client_id="$GDRIVE_CLIENT_ID" client_secret="$GDRIVE_CLIENT_SECRET")
   fi
-  # Pre-fill standard Drive scope & non-advanced config so user only clicks the browser auth link
-  rclone config create gdrive drive scope=drive config_is_local=true "${extra_args[@]}"
+  if [ "$has_remote" = "1" ]; then
+    rclone config update gdrive scope=drive config_is_local=true "${extra_args[@]}"
+  else
+    rclone config create gdrive drive scope=drive config_is_local=true "${extra_args[@]}"
+  fi
 }
 
 case "$MODE" in

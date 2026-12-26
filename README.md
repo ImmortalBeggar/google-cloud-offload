@@ -65,7 +65,10 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 
 ### Google Drive (`drive`)
 - **API Rate Limits on Small Files:** Google Drive's free API throttles rapid creation of many small files. Use `drive.sh push-tar <dir>` to bundle them into a single `.tar.gz` before uploading.
-- **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit. Fix it permanently by creating a free **Desktop App** OAuth Client ID in Google Cloud Console (enable *Google Drive API*, add yourself as a Test User) and running:
+- **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit (and is being retired in 2026). Fix it permanently by creating a free **Desktop app** OAuth Client ID in Google Cloud Console:
+  1. Select your project, enable **Google Drive API** under **APIs & Services → Library**.
+  2. Under **Google Auth Platform → Audience → Test users**, add your Gmail(s) and **Save** (prevents `Error 403: access_denied` while the app is in Testing mode).
+  3. Under **Clients** (or **Credentials**), create a **Desktop app** OAuth client and run:
   ```bash
   GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
   ```

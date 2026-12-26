@@ -225,7 +225,7 @@ PY
       else
         rcmd="$(remote_env)test -f '$REMOTE_BASE/.synced' || { echo NEED_FULL_SYNC; exit 0; }; mkdir -p '$REMOTE_BASE/src' && cd '$REMOTE_BASE/src' && ${del_cmd}base64 -d | gunzip | tar -xf - -C '$REMOTE_BASE/src' && echo SYNC_OK"
         echo "▶ [sync] delta: $n_chg changed, $n_del deleted -> $ACCOUNT:$REMOTE_BASE/src"
-        sync_out="$((cd "$ROOT" && tar --verbatim-files-from -T "$delta_list" -cf - ) | gzip -1 | base64 | gsh "$rcmd")" || sync_rc=$?
+        sync_out="$(tar -C "$ROOT" --verbatim-files-from -T "$delta_list" -cf - | gzip -1 | base64 | gsh "$rcmd")" || sync_rc=$?
       fi
       if [ "$sync_rc" -ne 0 ]; then
         rm -f "$new_manifest" "$delta_list" "$del_list"
@@ -244,7 +244,7 @@ PY
   local rcmd sync_out sync_rc=0
   rcmd="$(remote_env)mkdir -p '$REMOTE_BASE/src' && base64 -d | gunzip | tar -xf - -C '$REMOTE_BASE/src' && touch '$REMOTE_BASE/.synced' && echo SYNC_OK"
   echo "▶ [sync] full: $PROJECT_NAME -> $ACCOUNT:$REMOTE_BASE/src"
-  sync_out="$((cd "$ROOT" && tar "${excludes[@]}" -cf - . ) | gzip -1 | base64 | gsh "$rcmd")" || sync_rc=$?
+  sync_out="$(tar -C "$ROOT" "${excludes[@]}" -cf - . | gzip -1 | base64 | gsh "$rcmd")" || sync_rc=$?
   [ "$sync_rc" -ne 0 ] && return "$sync_rc"
   if ! printf '%s\n' "$sync_out" | grep -q SYNC_OK; then
     echo "ERROR: remote sync did not report SYNC_OK." >&2

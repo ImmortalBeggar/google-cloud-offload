@@ -1,96 +1,126 @@
 <p align="center">
-  <img src="icon.jpg" alt="Google Free-Tier Cloud Offload" width="220" />
+  <img src="icon.jpg" alt="Google Free-Tier Cloud Offload" width="200" />
 </p>
 
 <h1 align="center">Google Free-Tier Cloud Offload</h1>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/version-1.2.0-blue.svg" alt="Version 1.2.0" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
-  <img src="https://img.shields.io/badge/AntiGem-Plugin%20v3-blue.svg" alt="AntiGem Plugin" />
+  <img src="https://img.shields.io/badge/AntiGem-Plugin%20v3-purple.svg" alt="AntiGem Plugin" />
   <img src="https://img.shields.io/badge/Author-ImmortalBeggar-orange.svg" alt="Author" />
 </p>
 
-Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to Google's official free-tier cloud resources—saving battery, RAM, and local storage.
+Compiling Android APKs on a phone drains battery, eats gigabytes of Gradle cache, and hits memory walls. **Google Free-Tier Cloud Offload** turns Google's official free-tier cloud resources into a fast, low-data build and storage co-pilot right inside AntiGem / Termux—while keeping every token and credential strictly on your own device.
 
-**Author:** [ImmortalBeggar](https://github.com/ImmortalBeggar)  
-**License:** MIT
+**Author:** [ImmortalBeggar](https://github.com/ImmortalBeggar) · **License:** MIT
 
-## Workload Profiles & Slow-Network (2G) Mode
+---
 
-- **Workload Profiles (`wizard.sh --profile <android|ml-llm|scraping|general>`):** Recommends and pre-installs matching cloud toolsets (Android SDK, Python ML venv, scraping tools like `httpx`/`beautifulsoup4`, or CLI utilities) so your cloud environment is ready on first use and evolves with what you build.
-- **Slow / Spotty Network (2G / Train Travel) & Graceful Offline Fallback:**
-  - **Low-Network Speed Detection (`research.sh net-check` / `wizard.sh --net-check`):** Uses <10 KB to classify your link (`OFFLINE`, `LOW_2G`, or `GOOD`) and recommends 2G-safe modes or offline fallback before burning data/tokens.
-  - **Avoid Heavy OAuth Webpages on 2G:** Google's `accounts.google.com` OAuth page is multi-MB JS—pre-authenticate `gcloud` and `rclone` on Wi-Fi/4G, and **Publish** your personal Drive OAuth app so refresh tokens don't expire every 7 days on a train. For `vm` and shared Drive folders, Service Account JSON keys (`gcloud auth activate-service-account --key-file=sa.json`) authenticate offline with zero browser pages.
-  - **Smart Error Detection (`OFFLOAD_ERR=...`):** `shell.sh` classifies Cloud failures (`NETWORK`, `AUTH_OR_POLICY`, `QUOTA_EXCEEDED`, `DISK_FULL`) with exit codes `10`–`13` so agents stop immediately instead of wasting tokens/data retrying, recommend continuing with **offline/local AntiGem**, and offer targeted recovery options (`GSHELL_ACCOUNT=...`, `clean-remote`, `wizard.sh --auth-gcloud`, or `GSH_TIMEOUT=90`).
-  - **`shell.sh stop`**: Kills orphaned local `gcloud cloud-shell ssh` tunnels after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
-  - **`shell.sh fetch-latest` & `shell.sh find-pull <name>`**: If your SSH connection drops during a Cloud Shell build or you need a file from `~` / `/tmp`, reconnect and pull the finished log/APK or search & pull in one command.
-  - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`**: Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.
-  - **`research.sh fetch <url>`**: Uses `aria2c -c` / `curl -C -` for resumable downloads over unstable mobile connections.
+## Why Use It?
 
-## Motivation
+- **Save Phone Battery & Storage:** Push only source code (~few hundred KB, and only changed files via `sha256` delta sync on subsequent builds!) to Cloud Shell's 2 vCPU / 7 GB RAM VM and pull back just the finished APK.
+- **Zero Lock-In, Zero Credentials Bundled:** Uses official `gcloud` and `rclone` OAuth flows on your own device.
+- **Built for Real Mobile Networks:** Handles dropped 2G connections, classifies errors (`10`–`13`) so agents stop wasting tokens on hopeless retries, and recommends falling back to local AntiGem when offline is smarter.
 
-Mobile-first and Termux developers shouldn't need an expensive laptop or desktop to compile Android apps, run Python/ML experiments, or keep lightweight tools online. This plugin turns Google's official free-tier services into a seamless, AI-friendly offload layer right from your phone.
+---
 
-## Modules
+## Modules at a Glance
 
-| Module | Service | Free Tier | Card Required? | Best For |
+| Module | Service | Free Tier | Card Needed? | Best For |
 | :--- | :--- | :--- | :--- | :--- |
-| `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | **No** | Android Gradle builds, Compose `@Preview` rendering, heavy CLI tasks |
-| `drive` | Google Drive (`rclone`) | 15 GB storage | **No** | Offloading APKs, Gradle caches, datasets, and backups |
-| `colab` | Google Colab | Free CPU / T4 GPU | **No** | Python/ML/research scripts & notebooks |
-| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | **Yes** (GCP billing verification) | Persistent lightweight Linux VM, webhooks, always-on services, SSH tunnels |
-| `research` | Local/VM Researcher Utilities | Built-in (`aria2c`/`curl`, `rg`/`grep`, SSH `-R`/`-L`) | **No** (except VM tunnels) | Resumable downloads, clean HTML-to-text fetch, fast search, VM reverse tunnels |
+| `shell` | Google Cloud Shell | 2 vCPU, 7 GB RAM, `/tmp` overlay | **No** | Android Gradle builds, Compose `@Preview` PNGs, heavy CLI runs |
+| `drive` | Google Drive (`rclone`) | 15 GB storage | **No** | Offloading APKs, Gradle caches (`save-cache`), datasets |
+| `colab` | Google Colab | Free CPU / T4 GPU | **No** | Packaging `.py` scripts as GPU-ready `.ipynb` notebooks |
+| `vm` | GCP Compute Engine (`e2-micro`) | Always Free (1 GB RAM, 30 GB disk in `us-west1`/`us-central1`/`us-east1`) | **Yes** *(once)* | Always-on webhooks, bots, and detached background jobs (`bg`) |
+
+> *Companion plugins in the same repository:* [`low-net-survival`](../low-net-survival/) (2G speed check, zero-token offload decider, Tailscale + Mosh) and [`termux-research-toolkit`](../termux-research-toolkit/) (`aria2c` fetch, `rg` search, VM tunnels).
+
+---
 
 ## Quick Start
 
-Run the interactive setup wizard:
-
+### 1. Run the Setup Wizard
 ```bash
 bash skills/google-cloud-offload/scripts/wizard.sh
 ```
+Or run non-interactively (great for AI agents):
+```bash
+bash skills/google-cloud-offload/scripts/wizard.sh --check --json
+bash skills/google-cloud-offload/scripts/wizard.sh --install-deps
+bash skills/google-cloud-offload/scripts/wizard.sh --auth-gcloud
+bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
+bash skills/google-cloud-offload/scripts/wizard.sh --pre-warm
+```
 
-The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`), verifies authentication, and walks you through enabling only the modules you need.
+### 2. Everyday Examples
+```bash
+# Check Cloud Shell SDK & RAM, install SDK, and build an Android debug APK
+bash skills/google-cloud-offload/scripts/shell.sh probe
+bash skills/google-cloud-offload/scripts/shell.sh setup
+bash skills/google-cloud-offload/scripts/shell.sh build-debug
 
-## Free-Tier Limits, Common Pitfalls & Solutions
+# Save or restore Gradle caches via Google Drive after Cloud Shell recycles /tmp
+bash skills/google-cloud-offload/scripts/shell.sh save-cache
+bash skills/google-cloud-offload/scripts/shell.sh restore-cache
+
+# Bundle a folder as .tar.gz and upload to Drive (avoids small-file API limits)
+bash skills/google-cloud-offload/scripts/drive.sh push-tar ./datasets
+
+# Package a Python script as a GPU Colab notebook and push to Drive
+bash skills/google-cloud-offload/scripts/colab.sh push --gpu train.py
+
+# Run a long detached job on an Always Free e2-micro VM (safe if phone goes offline)
+bash skills/google-cloud-offload/scripts/vm.sh bg train "python3 train.py"
+bash skills/google-cloud-offload/scripts/vm.sh job-status train
+```
+
+---
+
+## 2G / Train Travel & Recovery Features
+
+- **Delta Sync (`shell.sh build-debug`):** Automatically hashes files locally and uploads only changed/deleted files once the remote tree exists (pass `FORCE_FULL_SYNC=1` to force a full sync).
+- **Smart Error Codes (`OFFLOAD_ERR=...`):** Fails fast with clear exit codes so agents don't burn tokens retrying:
+  - `10` (`NETWORK`) — 2G drop or `GSH_TIMEOUT=90` expired → run `shell.sh stop`, then `shell.sh fetch-latest` once signal returns (or build offline in AntiGem).
+  - `11` (`AUTH_OR_POLICY`) — OAuth expired or Terms update needed → run `wizard.sh --auth-gcloud`.
+  - `12` (`QUOTA_EXCEEDED`) — Weekly Cloud Shell quota reached → switch accounts with `GSHELL_ACCOUNT=user@example.com` or build locally.
+  - `13` (`DISK_FULL`) — Remote `/tmp` full → run `shell.sh clean-remote`.
+- **Orphaned Tunnel Cleanup (`shell.sh stop`):** Kills hung local `gcloud cloud-shell ssh` processes after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
+
+---
+
+## Free-Tier Rules, Pitfalls & Solutions
 
 ### Google Cloud Shell (`shell`)
-- **NEVER Run Heartbeat / Keep-Alive / Persistent Servers on Cloud Shell:**
-  - Silently drains your ~50 hr/week free quota and can lock you out of Cloud Shell for the rest of the week.
-  - Violates Cloud Shell's interactive-use terms and risks service suspension on your Google account.
-  - Leaves background processes eating the 7 GB RAM limit, causing Gradle builds to OOM (`exit 137`).
-  - **Use `vm` (`e2-micro` Always Free)** instead for bots, webhooks, or always-on services.
-- **Quota & Auto-Suspend:** Cloud Shell auto-suspends when idle or on exit to preserve your weekly quota.
-- **First SSH Takes 10–30s / Times Out:** A suspended Cloud Shell VM needs 10–30 seconds to wake up. If the first `probe` times out, wait ~15s and retry once (don't loop).
-- **Gradle OOM (`exit 137`):** Run `shell.sh custom assembleDebug --no-daemon` to free daemon RAM.
-- **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full (which breaks `sdkmanager` and `java` prefs), `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
-- **VM Recycling (`NO_SDK`):** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
-- **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.
+- **NEVER Run Heartbeat / Keep-Alive / Persistent Servers on Cloud Shell:** Doing so silently drains your ~50 hr/week quota, violates interactive-use terms, and causes Gradle OOMs (`exit 137`). Use `vm` (`e2-micro`) for persistent tasks.
+- **5 GB `$HOME` Full → Automatic `/tmp` Routing:** `shell.sh` places SDKs and Gradle caches in `/tmp` (~30 GB+ overlay) so a full `$HOME` never breaks `sdkmanager` or builds.
+- **First Wake-Up Takes 10–30s:** A suspended Cloud Shell VM needs 10–30s to boot; if `probe` times out once, wait 15s and retry (don't loop).
+- **Gradle OOM (`exit 137`):** Re-run with `shell.sh custom assembleDebug --no-daemon`.
 
-### Google Drive (`drive`)
-- **API Rate Limits on Small Files:** Google Drive's free API throttles rapid creation of many small files. Use `drive.sh push-tar <dir>` to bundle them into a single `.tar.gz` before uploading.
-- **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit (and is being retired in 2026). Fix it permanently by creating a free **Desktop app** OAuth Client ID in Google Cloud Console:
-  1. Select your project, enable **Google Drive API** under **APIs & Services → Library**.
-  2. Under **Google Auth Platform → Audience → Test users**, add your Gmail(s) and **Save** (prevents `Error 403: access_denied` while the app is in Testing mode).
+### Google Drive (`drive`) — Solving OAuth Errors
+- **Small-File Throttling:** Always bundle directories with `drive.sh push-tar <dir>` instead of uploading thousands of tiny files.
+- **Fixing `Error 403: rate_limit_exceeded` & `access_denied`:**
+  `rclone`'s built-in shared OAuth client is used globally and periodically hits Google's sign-in rate limit (and is being retired in 2026). Create your own free **Desktop app** OAuth Client ID once:
+  1. In Google Cloud Console, select your project and enable **Google Drive API** under **APIs & Services → Library**.
+  2. Under **Google Auth Platform → Audience → Test users**, add your email(s) and **Save** (prevents `Error 403: access_denied`).
   3. Under **Clients** (or **Credentials**), create a **Desktop app** OAuth client and run:
-  ```bash
-  GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
-  ```
-- **Browser Doesn't Auto-Open on Termux:** Tap or paste the `http://127.0.0.1:53682/auth?...` URL printed by `wizard.sh --auth-drive` directly into your phone browser.
-- **Multiple Accounts:** Set `GDRIVE_REMOTE=gdrive2` to target a different `rclone` remote.
+     ```bash
+     GDRIVE_CLIENT_ID=<id> GDRIVE_CLIENT_SECRET=<secret> bash skills/google-cloud-offload/scripts/wizard.sh --auth-drive
+     ```
+- **Testing (7-Day) vs. Published App (Your Choice):**
+  - **Testing mode:** Simpler setup, but Google expires refresh tokens every ~7 days (`rclone config reconnect gdrive:` re-authorizes in one tap).
+  - **Published ("In production"):** Fill basic **Branding** fields and click **Publish app** on **Audience** (no Google verification needed for personal use under 100 users; tap **Advanced → Continue** once on first login). Removes the 7-day expiry permanently—ideal for 2G travel!
 
 ### Google Colab (`colab`)
-- **Session Timeouts:** Free Colab runtimes disconnect after ~90 minutes idle or 12 hours max. Mount Drive (`drive.mount('/content/drive')`) and save checkpoints/outputs there so nothing is lost.
+- **Session Timeouts:** Free runtimes disconnect after ~90 min idle or 12 hours max. Mount Drive (`drive.mount('/content/drive')`) to persist checkpoints.
 
 ### GCP `e2-micro` (`vm`)
-- **Billing / Card Verification Required Once:** Unlike Cloud Shell, Drive, and Colab (which need **no credit card**), Google Cloud Compute Engine requires an active **Billing Account (card verification)** on your GCP project before `vm.sh create` will work—even for Always Free `e2-micro` VMs. If you don't have a card, stick to `shell`, `drive`, `colab`, and `research`.
-- **Always Free Rules (Avoid Accidental Billing):** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) qualifies for the Always Free tier. `vm.sh create` blocks non-free zones by default unless `FORCE_NON_FREE_ZONE=1` is set.
+- **Billing Verification Required Once:** Unlike `shell`, `drive`, and `colab` (which need **no credit card**), Compute Engine requires a Billing Account linked to your GCP project before `vm.sh create` will work.
+- **Always Free Guard:** Only `e2-micro` in `us-west1`, `us-central1`, or `us-east1` with `pd-standard` <= 30 GB (and <= 1 GB/month egress) is Always Free. `vm.sh create` blocks other zones unless `FORCE_NON_FREE_ZONE=1` is set.
 
-## Disclaimer & Privacy
+---
 
-- **Independent Project:** Not affiliated with, sponsored by, or endorsed by Google LLC. Uses official Google CLIs and standard OAuth flows within each user's own account and free-tier quotas.
-- **Your Credentials Stay Private & Local:** No API keys, OAuth client secrets, or tokens are bundled in this plugin. Every user authenticates locally on their own device (`~/.config/gcloud` for `shell`/`vm`/`preview`, and `~/.config/rclone/rclone.conf` for `drive`).
-- **7-Day Testing Token vs. Published App (Your Choice):**
-  - **Stay in *Testing* (simpler setup):** No Branding setup required, but Google expires refresh tokens roughly every **7 days**. Just run `rclone config reconnect gdrive:` (or `wizard.sh --auth-drive`) to re-tap in seconds.
-  - **Click *Publish app* ("In production" — recommended for daily use):** Fill in the basic **Branding** fields (App name + your email) and click **Publish app** on **Audience** (no Google verification review needed for personal use under the 100-user cap). This removes the 7-day expiry permanently—on first sign-in, tap **Advanced → Go to \<app\> (unsafe) → Continue**.
+## Privacy & Disclaimer
 
-
+- **Your Credentials Stay Strictly Local:** No API keys, OAuth client secrets, or tokens are shipped in this plugin. Every user authenticates locally on their own device (`~/.config/gcloud`, `~/.config/rclone/rclone.conf`).
+- **Independent Community Project:** Not affiliated with, sponsored by, or endorsed by Google LLC.

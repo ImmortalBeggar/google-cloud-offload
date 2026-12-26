@@ -22,11 +22,14 @@ case "$ACTION" in
     ;;
   new-notebook)
     USE_GPU=0
-    if [ "${1:-}" = "--gpu" ]; then
-      USE_GPU=1; shift
-    fi
-    PY_FILE="${1:?Usage: colab.sh new-notebook [--gpu] <script.py> [output.ipynb]}"
-    OUT_FILE="${2:-${PY_FILE%.py}.ipynb}"
+    ARGS=()
+    for a in "$@"; do
+      if [ "$a" = "--gpu" ]; then USE_GPU=1; else ARGS+=("$a"); fi
+    done
+    PY_FILE="${ARGS[0]:?Usage: colab.sh new-notebook [--gpu] <script.py> [output.ipynb]}"
+    [ -f "$PY_FILE" ] || { echo "ERROR: file not found: $PY_FILE" >&2; exit 2; }
+    OUT_FILE="${ARGS[1]:-${PY_FILE%.py}.ipynb}"
+    mkdir -p "$(dirname "$OUT_FILE")"
     python3 - "$PY_FILE" "$OUT_FILE" "$USE_GPU" <<'PY'
 import json, sys
 
@@ -63,14 +66,16 @@ PY
     ;;
   push)
     USE_GPU=""
-    if [ "${1:-}" = "--gpu" ]; then
-      USE_GPU="--gpu"; shift
-    fi
-    INPUT="${1:?Usage: colab.sh push [--gpu] <script.py|notebook.ipynb> [remote_dir]}"
-    REMOTE_DIR="${2:-antigem-offload/colab}"
+    ARGS=()
+    for a in "$@"; do
+      if [ "$a" = "--gpu" ]; then USE_GPU="--gpu"; else ARGS+=("$a"); fi
+    done
+    INPUT="${ARGS[0]:?Usage: colab.sh push [--gpu] <script.py|notebook.ipynb> [remote_dir]}"
+    [ -f "$INPUT" ] || { echo "ERROR: file not found: $INPUT" >&2; exit 2; }
+    REMOTE_DIR="${ARGS[1]:-antigem-offload/colab}"
     if [[ "$INPUT" == *.py ]]; then
       NB_FILE="${INPUT%.py}.ipynb"
-      "$0" new-notebook ${USE_GPU:+$USE_GPU} "$INPUT" "$NB_FILE"
+      "$0" new-notebook ${USE_GPU:+"$USE_GPU"} "$INPUT" "$NB_FILE"
     else
       NB_FILE="$INPUT"
     fi

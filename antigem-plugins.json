@@ -1,12 +1,28 @@
 {
-  "name": "ImmortalBeggar Plugins",
+  "name": "ImmortalBeggar AntiGem Plugins",
   "plugins": [
     {
       "path": "google-cloud-offload",
       "id": "google-cloud-offload",
       "name": "Google Free-Tier Cloud Offload",
       "version": "1.2.0",
-      "description": "Offload heavy Android Gradle builds, Compose previews, Python/ML workloads, and storage from mobile/Termux to Google's free-tier services: Cloud Shell, Google Drive, Google Colab, and GCP e2-micro Always Free VMs. Includes an interactive setup wizard.",
+      "description": "Offload heavy Android Gradle builds, Compose previews, Drive storage, Colab notebooks, and Always Free e2-micro VMs from mobile/Termux to Google's free tier. Includes wizard, 2G error fallback, and --pre-warm.",
+      "icon": "icon.jpg"
+    },
+    {
+      "path": "low-net-survival",
+      "id": "low-net-survival",
+      "name": "Low-Network (2G) & Offline Survival",
+      "version": "1.1.0",
+      "description": "Zero-token offload decider, <=64 KB speed check (OFFLINE/LOW_2G/GOOD), offline-first fallback, 2G git patch packer, detached Gemini CLI delegation, and Tailscale + Mosh VM setup.",
+      "icon": "icon.jpg"
+    },
+    {
+      "path": "termux-research-toolkit",
+      "id": "termux-research-toolkit",
+      "name": "Termux Researcher Toolkit",
+      "version": "1.0.0",
+      "description": "Mobile AI researcher starter utilities: resumable aria2c/curl fetch, clean HTML-to-text (--text), fast code/doc search (rg/grep), gfetch-style Cloud Shell pull, and encrypted VM SSH tunnels with optional dependency checks.",
       "icon": "icon.jpg"
     }
   ]

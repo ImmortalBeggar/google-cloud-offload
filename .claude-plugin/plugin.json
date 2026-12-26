@@ -10,7 +10,11 @@
   },
   "repository": "https://github.com/ImmortalBeggar/google-cloud-offload",
   "license": "MIT",
-  "skills": "./google-cloud-offload/skills/",
+  "skills": [
+    "./google-cloud-offload/skills/",
+    "./low-net-survival/skills/",
+    "./termux-research-toolkit/skills/"
+  ],
   "suggestedPrompts": [
     "Run the google-cloud-offload setup wizard and check my cloud tools",
     "Build my Android debug APK on Google Cloud Shell",

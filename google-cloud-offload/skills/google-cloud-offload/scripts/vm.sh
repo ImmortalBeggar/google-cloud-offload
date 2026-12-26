@@ -25,9 +25,31 @@ is_free_zone() {
   esac
 }
 
+run_vm() {
+  local errlog rc=0
+  errlog="$(mktemp "${TMPDIR:-/tmp}/vm_err.XXXXXX")"
+  if command -v timeout >/dev/null 2>&1 && [ "${GSH_TIMEOUT:-0}" -gt 0 ] 2>/dev/null; then
+    timeout "${GSH_TIMEOUT}" "$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} "$@" 2>"$errlog" || rc=$?
+  else
+    "$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} "$@" 2>"$errlog" || rc=$?
+  fi
+  [ -s "$errlog" ] && cat "$errlog" >&2
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 124 ] || { [ -s "$errlog" ] && grep -qiE 'timed out|timeout|connection closed|connection reset|could not resolve|network is unreachable' "$errlog"; }; then
+      echo "OFFLOAD_ERR=NETWORK: 2G/network timeout talking to GCP VM." >&2
+      rm -f "$errlog"; return 10
+    elif [ -s "$errlog" ] && grep -qiE 'billing|permission_denied|reauth|auth login|unauthorized' "$errlog"; then
+      echo "OFFLOAD_ERR=AUTH_OR_POLICY: GCP auth or Billing Account required for Compute Engine." >&2
+      rm -f "$errlog"; return 11
+    fi
+  fi
+  rm -f "$errlog"
+  return "$rc"
+}
+
 case "$ACTION" in
   status)
-    "$GCLOUD" "${ACC_FLAG[@]}" compute instances list --format="table(name,zone,machineType.basename(),status,networkInterfaces[0].accessConfigs[0].natIP)"
+    run_vm compute instances list --format="table(name,zone,machineType.basename(),status,networkInterfaces[0].accessConfigs[0].natIP)"
     ;;
   create)
     VM_NAME="${1:-antigem-free-vm}"
@@ -38,7 +60,7 @@ case "$ACTION" in
       [ "${FORCE_NON_FREE_ZONE:-0}" = "1" ] || exit 3
     fi
     echo "Creating Always Free e2-micro VM '$VM_NAME' in '$ZONE'..."
-    "$GCLOUD" "${ACC_FLAG[@]}" compute instances create "$VM_NAME" \
+    run_vm compute instances create "$VM_NAME" \
       --zone="$ZONE" \
       --machine-type=e2-micro \
       --boot-disk-size=30GB \
@@ -49,23 +71,23 @@ case "$ACTION" in
   start)
     VM_NAME="${1:-antigem-free-vm}"
     ZONE="${2:-us-west1-b}"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute instances start "$VM_NAME" --zone="$ZONE"
+    run_vm compute instances start "$VM_NAME" --zone="$ZONE"
     ;;
   stop)
     VM_NAME="${1:-antigem-free-vm}"
     ZONE="${2:-us-west1-b}"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute instances stop "$VM_NAME" --zone="$ZONE"
+    run_vm compute instances stop "$VM_NAME" --zone="$ZONE"
     ;;
   ssh)
     VM_NAME="${1:-antigem-free-vm}"
     ZONE="${2:-us-west1-b}"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE"
+    "$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} compute ssh "$VM_NAME" --zone="$ZONE"
     ;;
   exec)
     CMD="${1:?Usage: vm.sh exec <command> [vm_name] [zone]}"
     VM_NAME="${2:-antigem-free-vm}"
     ZONE="${3:-us-west1-b}"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="$CMD"
+    run_vm compute ssh "$VM_NAME" --zone="$ZONE" --command="$CMD"
     ;;
   bg)
     JOB="${1:?Usage: vm.sh bg <job_name> <command> [vm_name] [zone]}"
@@ -73,21 +95,22 @@ case "$ACTION" in
     VM_NAME="${3:-antigem-free-vm}"
     ZONE="${4:-us-west1-b}"
     SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="mkdir -p /tmp/offload-jobs && rm -f '/tmp/offload-jobs/$SAFE_JOB.rc' && nohup bash -c $(printf '%q' "$CMD; echo \$? > '/tmp/offload-jobs/$SAFE_JOB.rc'") > '/tmp/offload-jobs/$SAFE_JOB.log' 2>&1 < /dev/null & echo STARTED job=$SAFE_JOB pid=\$!"
+    B64_CMD="$(printf '%s' "$CMD" | base64 | tr -d '\n')"
+    run_vm compute ssh "$VM_NAME" --zone="$ZONE" --command="mkdir -p /tmp/offload-jobs && rm -f '/tmp/offload-jobs/$SAFE_JOB.rc' && nohup sh -c 'echo $B64_CMD | base64 -d | bash; echo \$? > /tmp/offload-jobs/$SAFE_JOB.rc' > '/tmp/offload-jobs/$SAFE_JOB.log' 2>&1 < /dev/null & echo STARTED job=$SAFE_JOB pid=\$!"
     ;;
   job-status)
     JOB="${1:?Usage: vm.sh job-status <job_name> [vm_name] [zone]}"
     VM_NAME="${2:-antigem-free-vm}"
     ZONE="${3:-us-west1-b}"
     SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="if [ -f '/tmp/offload-jobs/$SAFE_JOB.rc' ]; then echo \"DONE exit=\$(cat '/tmp/offload-jobs/$SAFE_JOB.rc')\"; else echo 'RUNNING'; fi; tail -15 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
+    run_vm compute ssh "$VM_NAME" --zone="$ZONE" --command="if [ -f '/tmp/offload-jobs/$SAFE_JOB.rc' ]; then echo \"DONE exit=\$(cat '/tmp/offload-jobs/$SAFE_JOB.rc')\"; else echo 'RUNNING'; fi; tail -15 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
     ;;
   job-log)
     JOB="${1:?Usage: vm.sh job-log <job_name> [vm_name] [zone]}"
     VM_NAME="${2:-antigem-free-vm}"
     ZONE="${3:-us-west1-b}"
     SAFE_JOB="$(printf '%s' "$JOB" | tr -c 'A-Za-z0-9_.-' '_')"
-    "$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" --command="tail -60 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
+    run_vm compute ssh "$VM_NAME" --zone="$ZONE" --command="tail -60 '/tmp/offload-jobs/$SAFE_JOB.log' 2>/dev/null || echo 'NO_LOG'"
     ;;
   *)
     echo "Usage: vm.sh {status|create|start|stop|ssh|exec|bg|job-status|job-log} ..." >&2

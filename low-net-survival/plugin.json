@@ -1,0 +1,19 @@
+{
+  "name": "low-net-survival",
+  "displayName": "Low-Network (2G) & Offline Survival",
+  "version": "1.1.0",
+  "description": "Tiny (<64 KB) network speed detection, offline-first fallback playbooks, zero-browser OAuth strategies, and Tailscale + Mosh VM setup for coding on 2G or spotty mobile networks.",
+  "logo": "icon.jpg",
+  "author": {
+    "name": "ImmortalBeggar",
+    "url": "https://github.com/ImmortalBeggar"
+  },
+  "repository": "https://github.com/ImmortalBeggar/google-cloud-offload",
+  "license": "MIT",
+  "skills": "./skills/",
+  "suggestedPrompts": [
+    "Run a tiny network speed check and tell me if I should work offline or on Cloud",
+    "Set up Tailscale and Mosh on my Always Free e2-micro VM for train travel",
+    "How do I avoid heavy Google OAuth login pages on 2G?"
+  ]
+}

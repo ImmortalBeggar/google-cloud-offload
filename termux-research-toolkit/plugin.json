@@ -1,0 +1,19 @@
+{
+  "name": "termux-research-toolkit",
+  "displayName": "Termux Researcher Toolkit",
+  "version": "1.0.0",
+  "description": "Mobile AI researcher starter tools: resumable aria2c/curl fetch, clean HTML-to-text extraction, fast code search (rg/grep), gfetch-style Cloud Shell pull, and encrypted SSH tunnels over GCP e2-micro VMs.",
+  "logo": "icon.jpg",
+  "author": {
+    "name": "ImmortalBeggar",
+    "url": "https://github.com/ImmortalBeggar"
+  },
+  "repository": "https://github.com/ImmortalBeggar/google-cloud-offload",
+  "license": "MIT",
+  "skills": "./skills/",
+  "suggestedPrompts": [
+    "Check optional researcher dependencies (aria2, ripgrep, jq, mosh)",
+    "Fetch this URL cleanly as plain text or with resumable aria2c",
+    "Search Cloud Shell for a file matching pattern and pull it down"
+  ]
+}

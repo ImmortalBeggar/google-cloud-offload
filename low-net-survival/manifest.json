@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "id": "low-net-survival",
+  "name": "Low-Network (2G) & Offline Survival",
+  "version": "1.1.0",
+  "description": "Tiny (<64 KB) network speed detection, offline-first fallback playbooks, zero-browser OAuth/Service Account strategies, and Tailscale + Mosh setup on GCP e2-micro VMs for coding on 2G or spotty train networks.",
+  "author": "ImmortalBeggar",
+  "license": "MIT",
+  "icon": "icon.jpg"
+}

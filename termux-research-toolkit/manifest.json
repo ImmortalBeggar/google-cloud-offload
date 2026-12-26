@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "id": "termux-research-toolkit",
+  "name": "Termux Researcher Toolkit",
+  "version": "1.0.0",
+  "description": "Mobile AI researcher starter tools: resumable aria2c/curl fetch, clean HTML-to-text extraction (--text), fast code/doc search (rg/grep), gfetch-style Cloud Shell file finder/pull, and encrypted SSH tunnels over GCP e2-micro VMs. Checks and prompts before installing optional packages.",
+  "author": "ImmortalBeggar",
+  "license": "MIT",
+  "icon": "icon.jpg"
+}

@@ -140,7 +140,7 @@ print(txt[:12000])
     PROJ_FLAG=()
     CUR_PROJ="$("$GC" config get-value core/project 2>/dev/null | tail -1 || true)"
     [[ "$CUR_PROJ" =~ ^[0-9]+$ ]] && PROJ_FLAG=(--project="")
-    MATCHES="$("$GC" "${PROJ_FLAG[@]}" cloud-shell ssh --account="$ACC" --authorize-session --command="find ~ /tmp -maxdepth 5 -type f -iname '*${PAT}*' ! -path '*/.git/*' ! -path '*/.cache/*' ! -path '*/node_modules/*' ! -path '*/.gradle/*' -printf '%s\t%p\n' 2>/dev/null | head -n 20" || true)"
+    MATCHES="$("$GC" ${PROJ_FLAG[@]+"${PROJ_FLAG[@]}"} cloud-shell ssh --account="$ACC" --authorize-session --command="find ~ /tmp -maxdepth 5 -type f -iname '*${PAT}*' ! -path '*/.git/*' ! -path '*/.cache/*' ! -path '*/node_modules/*' ! -path '*/.gradle/*' -printf '%s\t%p\n' 2>/dev/null | head -n 20" || true)"
     if [ -z "$MATCHES" ]; then
       echo "No remote files matching '$PAT' in ~ or /tmp." >&2
       exit 1
@@ -154,7 +154,7 @@ print(txt[:12000])
       echo "Pulling $RFILE ($SIZE_B bytes)..."
       TMP_B64="${TMPDIR:-/tmp}/.fp_$$.tmp"
       trap 'rm -f "$TMP_B64"' EXIT
-      "$GC" "${PROJ_FLAG[@]}" cloud-shell ssh --account="$ACC" --authorize-session --command="echo @@B64BEGIN@@; base64 -w0 \"$RFILE\"; echo; echo @@B64END@@" > "$TMP_B64"
+      "$GC" ${PROJ_FLAG[@]+"${PROJ_FLAG[@]}"} cloud-shell ssh --account="$ACC" --authorize-session --command="echo @@B64BEGIN@@; base64 -w0 \"$RFILE\"; echo; echo @@B64END@@" > "$TMP_B64"
       python3 - "$TMP_B64" "$DEST/$FNAME" <<'PY'
 import base64, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -179,14 +179,19 @@ PY
     ACC="$(resolve_account "$GC")"
     ACC_FLAG=()
     [ -n "$ACC" ] && ACC_FLAG=(--account="$ACC")
+    CUR_PROJ="${CLOUDSDK_CORE_PROJECT:-$("$GC" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} config get-value core/project 2>/dev/null | tail -1 || true)}"
+    if [ -z "$CUR_PROJ" ] || [ "$CUR_PROJ" = "(unset)" ]; then
+      echo "ERROR: no GCP project configured for VM tunnel (run: gcloud config set project <PROJECT_ID>)." >&2
+      exit 2
+    fi
     case "$DIR" in
       reverse)
         echo "Starting reverse SSH tunnel: VM($VM_NAME):$RPORT -> localhost:$LPORT (Ctrl+C to stop)"
-        "$GC" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" -- -N -R "${RPORT}:127.0.0.1:${LPORT}"
+        "$GC" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} compute ssh "$VM_NAME" --zone="$ZONE" -- -N -R "${RPORT}:127.0.0.1:${LPORT}"
         ;;
       local)
         echo "Starting local SSH forward: localhost:$LPORT -> VM($VM_NAME):$RPORT (Ctrl+C to stop)"
-        "$GC" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" -- -N -L "${LPORT}:127.0.0.1:${RPORT}"
+        "$GC" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} compute ssh "$VM_NAME" --zone="$ZONE" -- -N -L "${LPORT}:127.0.0.1:${RPORT}"
         ;;
       *)
         echo "Usage: toolkit.sh tunnel <reverse|local> <local_port> <remote_port> [vm_name] [zone]" >&2

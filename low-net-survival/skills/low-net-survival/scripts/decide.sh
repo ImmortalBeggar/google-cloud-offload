@@ -4,7 +4,7 @@
 #
 # Usage:
 #   decide.sh [--json] [--skip-net] <task_type> [project_dir]
-#   task_type: small-edit | lint | unit-test | apk-build | clean-build | ml-gpu | large-download | persistent-server
+#   task_type: small-edit | lint | unit-test | apk-build | build-apk | clean-build | ml-gpu | large-download | persistent-server
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -94,7 +94,7 @@ case "$TASK" in
       REASON="Network is GOOD and phone has ${DISK_FREE_MB} MB free; resumable aria2c/curl locally is simplest."
     fi
     ;;
-  apk-build|clean-build)
+  apk-build|build-apk|clean-build|gradle-build)
     if [ "$NET_MODE" = "OFFLINE" ]; then
       DECISION="LOCAL_OFFLINE"
       REASON="Network is OFFLINE; build locally with AntiGem/Termux."

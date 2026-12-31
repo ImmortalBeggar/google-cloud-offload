@@ -83,6 +83,7 @@ class TestPlugins(unittest.TestCase):
             ("small-edit", "LOCAL_OFFLINE"),
             ("lint", "LOCAL_OFFLINE"),
             ("unit-test", "LOCAL_OFFLINE"),
+            ("build-apk", "LOCAL_OFFLINE"),
             ("persistent-server", "CLOUD_VM"),
             ("ml-gpu", "COLAB"),
         ]:
@@ -190,6 +191,114 @@ class TestPlugins(unittest.TestCase):
             self.assertEqual(a_res.returncode, 0, a_res.stderr)
             with open(os.path.join(dst, "a.txt"), "r", encoding="utf-8") as f:
                 self.assertEqual(f.read(), "v2\n")
+
+    def test_shell_quota_estimator_and_reset(self):
+        import time
+        shell_sh = os.path.join(ROOT, "google-cloud-offload/skills/google-cloud-offload/scripts/shell.sh")
+        with tempfile.TemporaryDirectory() as td:
+            env = os.environ.copy()
+            env["XDG_CONFIG_HOME"] = td
+            env.pop("GSHELL_ACCOUNT", None)
+            env.pop("GSHELL_ACCOUNTS", None)
+            # Works cleanly offline without usage.jsonl or gcloud configured
+            empty_res = subprocess.run(["bash", shell_sh, "--project", ROOT, "quota", "--json"], env=env, capture_output=True, text=True)
+            self.assertEqual(empty_res.returncode, 0, empty_res.stderr)
+            empty_data = json.loads(empty_res.stdout)
+            self.assertEqual(empty_data["total_hours_7d"], 0.0)
+
+            log_dir = os.path.join(td, "google-cloud-offload")
+            os.makedirs(log_dir, exist_ok=True)
+            log_p = os.path.join(log_dir, "usage.jsonl")
+            now = int(time.time())
+            entries = [
+                {"ts": now - 3600, "account": "a@example.com", "dur_s": 151200, "rc": 0},
+                {"ts": now - 10 * 86400, "account": "b@example.com", "dur_s": 99999, "rc": 0},
+                {"ts": now - 1200, "account": "b@example.com", "dur_s": 3600, "rc": 12, "quota_hit": True},
+            ]
+            with open(log_p, "w", encoding="utf-8") as f:
+                for e in entries:
+                    f.write(json.dumps(e) + "\n")
+
+            res = subprocess.run(["bash", shell_sh, "--project", ROOT, "quota", "--json"], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads(res.stdout)
+            by_acc = {r["account"]: r for r in data["accounts"]}
+            self.assertEqual(by_acc["a@example.com"]["hours_7d"], 42.0)
+            self.assertEqual(by_acc["a@example.com"]["status"], "APPROACHING_50H_CAP")
+            self.assertEqual(by_acc["b@example.com"]["hours_7d"], 1.0)
+            self.assertTrue(by_acc["b@example.com"]["quota_hit_24h"])
+            self.assertEqual(by_acc["b@example.com"]["status"], "QUOTA_HIT_24H")
+
+            rst1 = subprocess.run(["bash", shell_sh, "--project", ROOT, "quota-reset", "b@example.com"], env=env, capture_output=True, text=True)
+            self.assertEqual(rst1.returncode, 0, rst1.stderr)
+            res2 = subprocess.run(["bash", shell_sh, "--project", ROOT, "quota", "--json"], env=env, capture_output=True, text=True)
+            by_acc2 = {r["account"]: r for r in json.loads(res2.stdout)["accounts"]}
+            self.assertIn("a@example.com", by_acc2)
+            self.assertNotIn("b@example.com", by_acc2)
+
+            rst2 = subprocess.run(["bash", shell_sh, "--project", ROOT, "quota-reset"], env=env, capture_output=True, text=True)
+            self.assertEqual(rst2.returncode, 0, rst2.stderr)
+            self.assertFalse(os.path.exists(log_p))
+
+    def test_shell_multi_account_rotation_and_skip(self):
+        shell_sh = os.path.join(ROOT, "google-cloud-offload/skills/google-cloud-offload/scripts/shell.sh")
+        with tempfile.TemporaryDirectory() as td:
+            mock_gcloud = os.path.join(td, "gcloud")
+            calls_log = os.path.join(td, "calls.log")
+            with open(mock_gcloud, "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/usr/bin/env bash\n"
+                    "if [ \"$1\" = \"config\" ]; then exit 0; fi\n"
+                    f"echo \"$*\" >> '{calls_log}'\n"
+                    "case \"$*\" in\n"
+                    "  *\"--account=a@example.com\"*) echo 'Weekly usage limit reached' >&2; exit 1 ;;\n"
+                    "  *\"--account=b@example.com\"*) echo 'REMOTE_OK'; exit 0 ;;\n"
+                    "esac\n"
+                    "exit 1\n"
+                )
+            os.chmod(mock_gcloud, 0o755)
+            env = os.environ.copy()
+            env["XDG_CONFIG_HOME"] = td
+            env["GCLOUD_BIN"] = mock_gcloud
+            env["GSHELL_ACCOUNTS"] = "a@example.com,b@example.com"
+            env.pop("GSHELL_ACCOUNT", None)
+
+            # First run: hits quota (exit 12) on a@example.com, rotates automatically to b@example.com
+            res1 = subprocess.run(["bash", shell_sh, "--project", ROOT, "probe"], env=env, capture_output=True, text=True)
+            self.assertEqual(res1.returncode, 0, res1.stderr)
+            self.assertIn("rotating to b@example.com", res1.stderr)
+            self.assertIn("REMOTE_OK", res1.stdout)
+
+            # Second run: a@example.com is marked <24h in usage.jsonl and skipped upfront
+            open(calls_log, "w", encoding="utf-8").close()
+            res2 = subprocess.run(["bash", shell_sh, "--project", ROOT, "probe"], env=env, capture_output=True, text=True)
+            self.assertEqual(res2.returncode, 0, res2.stderr)
+            self.assertIn("skipping quota-limited", res2.stderr)
+            with open(calls_log, "r", encoding="utf-8") as cf:
+                calls = cf.read()
+            self.assertNotIn("a@example.com", calls)
+            self.assertIn("b@example.com", calls)
+
+    def test_unset_project_clear_errors(self):
+        vm_sh = os.path.join(ROOT, "google-cloud-offload/skills/google-cloud-offload/scripts/vm.sh")
+        dlg_sh = os.path.join(ROOT, "low-net-survival/skills/low-net-survival/scripts/delegate.sh")
+        with tempfile.TemporaryDirectory() as td:
+            mock_gcloud = os.path.join(td, "gcloud")
+            with open(mock_gcloud, "w", encoding="utf-8") as f:
+                f.write("#!/usr/bin/env bash\nexit 0\n")
+            os.chmod(mock_gcloud, 0o755)
+            env = os.environ.copy()
+            env["GCLOUD_BIN"] = mock_gcloud
+            env["PATH"] = f"{td}:{env.get('PATH', '')}"
+            env.pop("CLOUDSDK_CORE_PROJECT", None)
+
+            vm_res = subprocess.run(["bash", vm_sh, "status"], env=env, capture_output=True, text=True)
+            self.assertEqual(vm_res.returncode, 2)
+            self.assertIn("OFFLOAD_ERR=NO_GCP_PROJECT", vm_res.stderr)
+
+            dlg_res = subprocess.run(["bash", dlg_sh, "doctor"], env=env, capture_output=True, text=True)
+            self.assertEqual(dlg_res.returncode, 2)
+            self.assertIn("--target=shell", dlg_res.stderr)
 
     def test_no_leaked_secrets(self):
         bad = ("GOCSPX" + "-", "apps.google" + "usercontent.com", "ya29" + ".", "@gmail" + ".com")

@@ -19,23 +19,37 @@ Offload heavy builds, compute, and storage from your phone (AntiGem / Termux) to
 
 | Plugin | Version | Badges | Focus |
 | :--- | :--- | :--- | :--- |
-| [`google-cloud-offload`](google-cloud-offload/) | `1.2.0` | ![v1.2.0](https://img.shields.io/badge/google--cloud--offload-v1.2.0-blue.svg) | Cloud Shell builds (2G delta sync, cache save/restore), Google Drive (`rclone`), Colab notebooks, Always Free `e2-micro` VM, setup wizard & `--pre-warm` |
+| [`google-cloud-offload`](google-cloud-offload/) | `1.3.0` | ![v1.3.0](https://img.shields.io/badge/google--cloud--offload-v1.3.0-blue.svg) | Cloud Shell builds (2G delta sync, quota estimator, multi-account rotation, cache save/restore), Google Drive (`rclone`), Colab notebooks, Always Free `e2-micro` VM, setup wizard & `--pre-warm` |
 | [`low-net-survival`](low-net-survival/) | `1.1.0` | ![v1.1.0](https://img.shields.io/badge/low--net--survival-v1.1.0-orange.svg) | Zero-token `decide.sh`, `<= 64 KB` `net-check.sh`, detached Gemini CLI `delegate.sh`, `bundle.sh` 2G patches, Tailscale + Mosh VM setup |
 | [`termux-research-toolkit`](termux-research-toolkit/) | `1.0.0` | ![v1.0.0](https://img.shields.io/badge/termux--research--toolkit-v1.0.0-purple.svg) | Resumable `aria2c`/`curl` fetch, `--text` HTML extractor, `rg`/`grep` search, `gfetch`-style `find-pull`, VM SSH tunnels (with optional dependency prompt) |
+
+## Previews & Live CLI Screenshots
+
+<p align="center">
+  <img src="google-cloud-offload/assets/architecture-overview.png" alt="Architecture Overview" width="100%" />
+</p>
+
+<p align="center">
+  <img src="google-cloud-offload/assets/cli-screenshots.png" alt="Live CLI Previews and Screenshots" width="100%" />
+</p>
+
+<p align="center">
+  <img src="low-net-survival/assets/survival-flow.png" alt="Low-Network 2G Decision Flow" width="100%" />
+</p>
 
 ## Workload Profiles & Slow-Network (2G) Mode
 
 - **Workload Profiles (`wizard.sh --profile <android|ml-llm|scraping|general>`):** Recommends and pre-installs matching cloud toolsets (Android SDK, Python ML venv, scraping tools like `httpx`/`beautifulsoup4`, or CLI utilities) so your cloud environment is ready on first use and evolves with what you build.
 - **Slow / Spotty Network (2G / Train Travel) & Graceful Offline Fallback:**
-  - **Low-Network Speed Detection (`research.sh net-check` / `wizard.sh --net-check`):** Uses <10 KB to classify your link (`OFFLINE`, `LOW_2G`, or `GOOD`) and recommends 2G-safe modes or offline fallback before burning data/tokens.
+  - **Low-Network Speed Detection (`low-net-survival/skills/low-net-survival/scripts/net-check.sh` & `decide.sh`):** Uses `<= 64 KB` to classify your link (`OFFLINE`, `LOW_2G`, or `GOOD`) and picks local vs cloud with zero LLM tokens before burning data.
   - **Rainy-Day Auth Insurance (`wizard.sh --pre-warm` & `--set-sa-key`):** Run `--pre-warm` on fast Wi-Fi/4G to refresh and verify all `gcloud` and Drive tokens before traveling, or register a GCP Service Account JSON key for zero-browser `vm` auth.
-  - **Tailscale + Mosh on `vm` (`vm.sh setup-tailscale`):** Installs Tailscale + `mosh` on your Always Free `e2-micro` VM (pairs with the Tailscale Android app). *2G truth:* Tailscale does not increase raw cellular bandwidth, but it eliminates DNS timeouts and cell-tower IP-handoff SSH drops (and `mosh` gives zero-lag UDP terminal typing). *(Do not run Tailscale inside Cloud Shell.)*
+  - **Tailscale + Mosh on `vm` (`low-net-survival/skills/low-net-survival/scripts/tailscale-vm.sh`):** Installs Tailscale + `mosh` on your Always Free `e2-micro` VM (pairs with the Tailscale Android app). *2G truth:* Tailscale does not increase raw cellular bandwidth, but it eliminates DNS timeouts and cell-tower IP-handoff SSH drops (and `mosh` gives zero-lag UDP terminal typing). *(Do not run Tailscale inside Cloud Shell.)*
   - **Avoid Heavy OAuth Webpages on 2G:** Google's `accounts.google.com` OAuth page is multi-MB JS—pre-authenticate `gcloud` and `rclone` on Wi-Fi/4G, and **Publish** your personal Drive OAuth app so refresh tokens don't expire every 7 days on a train. For `vm` and shared Drive folders, Service Account JSON keys (`gcloud auth activate-service-account --key-file=sa.json`) authenticate offline with zero browser pages.
-  - **Smart Error Detection (`OFFLOAD_ERR=...`):** `shell.sh` classifies Cloud failures (`NETWORK`, `AUTH_OR_POLICY`, `QUOTA_EXCEEDED`, `DISK_FULL`) with exit codes `10`–`13` so agents stop immediately instead of wasting tokens/data retrying, recommend continuing with **offline/local AntiGem**, and offer targeted recovery options (`GSHELL_ACCOUNT=...`, `clean-remote`, `wizard.sh --auth-gcloud`, or `GSH_TIMEOUT=90`).
-  - **`shell.sh stop`**: Kills orphaned local `gcloud cloud-shell ssh` tunnels after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
-  - **`shell.sh fetch-latest` & `shell.sh find-pull <name>`**: If your SSH connection drops during a Cloud Shell build or you need a file from `~` / `/tmp`, reconnect and pull the finished log/APK or search & pull in one command.
-  - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`**: Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.
-  - **`research.sh fetch <url>`**: Uses `aria2c -c` / `curl -C -` for resumable downloads over unstable mobile connections.
+  - **Smart Error Detection (`OFFLOAD_ERR=...`) & Auto-Rotation:** `shell.sh` classifies Cloud failures (`NETWORK`, `AUTH_OR_POLICY`, `QUOTA_EXCEEDED`, `DISK_FULL`) with exit codes `10`–`13` so agents stop immediately instead of wasting tokens/data retrying, tracks local 7-day hours via `shell.sh quota [--json]`, and auto-rotates across `GSHELL_ACCOUNTS=dev1@example.com,dev2@example.com` on quota hits.
+  - **`shell.sh stop`:** Kills orphaned local `gcloud cloud-shell ssh` tunnels after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
+  - **`shell.sh fetch-latest` & `shell.sh find-pull <name>`:** If your SSH connection drops during a Cloud Shell build or you need a file from `~` / `/tmp`, reconnect and pull the finished log/APK or search & pull in one command.
+  - **`vm.sh bg <job> <cmd>` + `vm.sh job-status <job>`:** Runs long tasks detached (`nohup`) on your Always Free `e2-micro` VM so they finish even if your phone goes offline, then fetches a compact status + log-tail report.
+  - **`termux-research-toolkit` (`toolkit.sh fetch <url>`):** Uses `aria2c -c` / `curl -C -` for resumable downloads over unstable mobile connections, plus `search`, `find-pull`, and VM SSH tunnels.
 
 ## Motivation
 
@@ -74,9 +88,13 @@ The wizard checks your local tools (`gcloud`, `rclone`, `tar`, `gzip`, `base64`)
 - **Gradle OOM (`exit 137`):** Run `shell.sh custom assembleDebug --no-daemon` to free daemon RAM.
 - **`$HOME` Full (5 GB limit) → Use `/tmp`:** Even if `$HOME` is 100% full (which breaks `sdkmanager` and `java` prefs), `/tmp` lives on a much larger overlay (~30 GB+ free) and works great for "use-and-forget" builds. `shell.sh` automatically targets `/tmp/rmt/`, `/tmp/android-sdk/`, and `/tmp/gradle-home/`.
 - **VM Recycling (`NO_SDK`):** `/tmp` is wiped when the Cloud Shell VM recycles after long idle periods. Re-running `shell.sh setup` is idempotent and restores the Android SDK cleanly.
-- **Multi-Account Chaining:** Pass `GSHELL_ACCOUNT=user@example.com` to rotate accounts if one hits its weekly quota.
+- **Multi-Account Chaining & Quota Tracking:** Pass `GSHELL_ACCOUNTS="dev1@example.com,dev2@example.com"` to skip quota-limited accounts (`<24h`) and auto-rotate on exit `12`, and run `shell.sh quota [--json]` to check local 7-day rolling usage.
 
 ### Google Drive (`drive`)
+
+<p align="center">
+  <img src="google-cloud-offload/assets/oauth-setup-guide.png" alt="Own Google Drive OAuth Client Setup Guide" width="100%" />
+</p>
 - **API Rate Limits on Small Files:** Google Drive's free API throttles rapid creation of many small files. Use `drive.sh push-tar <dir>` to bundle them into a single `.tar.gz` before uploading.
 - **`Error 403: rate_limit_exceeded` during OAuth:** This is **not** your personal account limit—`rclone`'s built-in shared OAuth Client ID is used globally and periodically hits Google's sign-in rate limit (and is being retired in 2026). Fix it permanently by creating a free **Desktop app** OAuth Client ID in Google Cloud Console:
   1. Select your project, enable **Google Drive API** under **APIs & Services → Library**.

@@ -27,9 +27,10 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 
 ## Submodules
 
-- **`shell`** (Cloud Shell — Android builds & CLI; supports 2G `sha256` delta sync):
-  `probe` | `setup` | `setup-profile <type>` | `accounts` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `save-cache` | `restore-cache` | `fetch-latest` | `find-pull <name> [dir]` | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `stop` | `clean-remote`
+- **`shell`** (Cloud Shell — Android builds & CLI; supports 2G `sha256` delta sync, quota tracking, & multi-account rotation):
+  `probe` | `setup` | `setup-profile <type>` | `accounts` | `quota [--json]` | `quota-reset [account]` | `build-debug` | `build-release` (`ALLOW_REMOTE_KEYSTORE=1`) | `save-cache` | `restore-cache` | `fetch-latest` | `find-pull <name> [dir]` | `preview --list` | `preview --fqn=<Fqn>` | `custom <gradle args...>` | `stop` | `clean-remote`
   Script: `bash skills/google-cloud-offload/scripts/shell.sh <action>`
+  Multi-account rotation: pass `GSHELL_ACCOUNTS=a@example.com,b@example.com` to skip recently quota-limited accounts (`<24h`) and auto-failover if a command hits `OFFLOAD_ERR=QUOTA_EXCEEDED` (exit `12`).
 - **`drive`** (Google Drive via `rclone`):
   `status [--json]` | `push <src> [dest]` | `push-tar <dir> [dest]` | `pull <src> [dest]` | `pull-tar <arc> [dest]` | `ls [dir]`
   Script: `bash skills/google-cloud-offload/scripts/drive.sh <action>`
@@ -51,7 +52,7 @@ Token-efficient, free-tier cloud offload for mobile/Termux developers.
 ## Critical Warnings & Common Pitfalls
 
 - **NEVER run heartbeat, keep-alive, or persistent server apps on Cloud Shell:** Doing so silently drains the user's ~50 hr/week free quota (locking them out for the week), risks account/Cloud Shell suspension for ToS abuse, and leaves zombie processes that cause Gradle OOMs. Always use `vm` (`e2-micro`) for persistent/always-on workloads.
-- **Cloud Shell `$HOME` full / VM recycling:** `$HOME` (5 GB) is often 100% full; `shell.sh` routes all SDK/Gradle data to `/tmp` (~30 GB+ free). `/tmp` wipes when the VM recycles—re-run `shell.sh setup`. Rotate accounts with `GSHELL_ACCOUNT=<email>`.
+- **Cloud Shell `$HOME` full / VM recycling:** `$HOME` (5 GB) is often 100% full; `shell.sh` routes all SDK/Gradle data to `/tmp` (~30 GB+ free). `/tmp` wipes when the VM recycles—re-run `shell.sh setup`. Check weekly estimates with `shell.sh quota` and auto-rotate on quota hits via `GSHELL_ACCOUNTS=a@example.com,b@example.com`.
 - **Drive OAuth `Error 403: rate_limit_exceeded` / `access_denied`:** `rclone`'s shared global Client ID hit Google's sign-in rate limit (not a user limit). Fix permanently with a free GCP **Desktop app** OAuth client (enable Google Drive API + add your email under **Audience → Test users** to avoid `access_denied`), then pass `GDRIVE_CLIENT_ID=... GDRIVE_CLIENT_SECRET=... wizard.sh --auth-drive`. All credentials stay local on each user's device (`~/.config/rclone`, `~/.config/gcloud`). **Testing vs. Published:** Testing mode expires refresh tokens after ~7 days (`rclone config reconnect gdrive:`); filling **Branding** + clicking **Publish app** on **Audience** (personal use, <100 users, click **Advanced → Continue** once) removes the 7-day expiry permanently.
 - **Drive small-file throttling:** Always use `drive.sh push-tar` for directories instead of uploading many tiny files.
 - **Colab & VM limits:** Colab disconnects after ~90 min idle / 12 hr max (save outputs to Drive). `shell`, `drive`, and `colab` require **no credit card**; `vm` (`e2-micro`) is Always Free in `us-west1`, `us-central1`, `us-east1` (`pd-standard` <= 30 GB) but requires GCP billing/card verification once on your project. `vm.sh create` blocks non-free zones unless `FORCE_NON_FREE_ZONE=1`.

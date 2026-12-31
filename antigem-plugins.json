@@ -5,7 +5,7 @@
       "path": "google-cloud-offload",
       "id": "google-cloud-offload",
       "name": "Google Free-Tier Cloud Offload",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Offload heavy Android Gradle builds, Compose previews, Drive storage, Colab notebooks, and Always Free e2-micro VMs from mobile/Termux to Google's free tier. Includes wizard, 2G error fallback, and --pre-warm.",
       "icon": "icon.jpg"
     },

@@ -25,7 +25,17 @@ is_free_zone() {
   esac
 }
 
+require_project() {
+  local p
+  p="${CLOUDSDK_CORE_PROJECT:-$("$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} config get-value core/project 2>/dev/null | tail -1 || true)}"
+  if [ -z "$p" ] || [ "$p" = "(unset)" ]; then
+    echo "OFFLOAD_ERR=NO_GCP_PROJECT: no GCP project configured (run: gcloud config set project <PROJECT_ID>; Compute Engine VMs require billing verification once)." >&2
+    exit 2
+  fi
+}
+
 run_vm() {
+  require_project
   local errlog rc=0
   errlog="$(mktemp "${TMPDIR:-/tmp}/vm_err.XXXXXX")"
   if command -v timeout >/dev/null 2>&1 && [ "${GSH_TIMEOUT:-0}" -gt 0 ] 2>/dev/null; then
@@ -79,6 +89,7 @@ case "$ACTION" in
     run_vm compute instances stop "$VM_NAME" --zone="$ZONE"
     ;;
   ssh)
+    require_project
     VM_NAME="${1:-antigem-free-vm}"
     ZONE="${2:-us-west1-b}"
     "$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} compute ssh "$VM_NAME" --zone="$ZONE"

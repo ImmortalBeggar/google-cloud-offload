@@ -51,12 +51,19 @@ run_remote() {
   [ -n "$acc" ] && acc_flag=(--account="$acc")
 
   if [ "$TARGET" = "vm" ]; then
-    "$gc" "${acc_flag[@]}" compute ssh "$vm" --zone="$zone" --command="$cmd"
+    local vm_proj
+    vm_proj="${CLOUDSDK_CORE_PROJECT:-$("$gc" ${acc_flag[@]+"${acc_flag[@]}"} config get-value core/project 2>/dev/null | tail -1 || true)}"
+    if [ -z "$vm_proj" ] || [ "$vm_proj" = "(unset)" ]; then
+      echo "ERROR: no GCP project configured for Compute Engine VM '$vm'." >&2
+      echo "Set one with 'gcloud config set project <PROJECT_ID>' or use '--target=shell' for Cloud Shell (<15 min runs)." >&2
+      exit 2
+    fi
+    "$gc" ${acc_flag[@]+"${acc_flag[@]}"} compute ssh "$vm" --zone="$zone" --command="$cmd"
   elif [ "$TARGET" = "shell" ]; then
     local proj_flag=() cur_proj
     cur_proj="$("$gc" config get-value core/project 2>/dev/null | tail -1 || true)"
     [[ "$cur_proj" =~ ^[0-9]+$ ]] && proj_flag=(--project="")
-    "$gc" "${proj_flag[@]}" "${acc_flag[@]}" cloud-shell ssh --authorize-session --command="$cmd"
+    "$gc" ${proj_flag[@]+"${proj_flag[@]}"} ${acc_flag[@]+"${acc_flag[@]}"} cloud-shell ssh --authorize-session --command="$cmd"
   else
     echo "ERROR: --target must be 'vm' or 'shell' (got '$TARGET')." >&2
     exit 2

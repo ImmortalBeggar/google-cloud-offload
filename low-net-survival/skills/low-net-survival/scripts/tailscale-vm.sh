@@ -18,6 +18,12 @@ ACC_FLAG=()
 VM_NAME="${1:-antigem-free-vm}"
 ZONE="${2:-us-west1-b}"
 
+GCP_PROJ="${CLOUDSDK_CORE_PROJECT:-$("$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} config get-value core/project 2>/dev/null | tail -1 || true)}"
+if [ -z "$GCP_PROJ" ] || [ "$GCP_PROJ" = "(unset)" ]; then
+  echo "ERROR: no GCP project configured (run: gcloud config set project <PROJECT_ID>)." >&2
+  exit 2
+fi
+
 echo "Installing Tailscale + Mosh on '$VM_NAME' ($ZONE)..."
-"$GCLOUD" "${ACC_FLAG[@]}" compute ssh "$VM_NAME" --zone="$ZONE" \
+"$GCLOUD" ${ACC_FLAG[@]+"${ACC_FLAG[@]}"} compute ssh "$VM_NAME" --zone="$ZONE" \
   --command="curl -fsSL https://tailscale.com/install.sh | sh && sudo apt-get update -qq && sudo apt-get install -y -qq mosh && sudo tailscale up --ssh --advertise-exit-node"

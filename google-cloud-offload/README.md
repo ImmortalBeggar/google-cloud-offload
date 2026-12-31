@@ -5,7 +5,7 @@
 <h1 align="center">Google Free-Tier Cloud Offload</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-blue.svg" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/version-1.3.0-blue.svg" alt="Version 1.3.0" />
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
   <img src="https://img.shields.io/badge/AntiGem-Plugin%20v3-purple.svg" alt="AntiGem Plugin" />
   <img src="https://img.shields.io/badge/Author-ImmortalBeggar-orange.svg" alt="Author" />
@@ -22,6 +22,18 @@ Compiling Android APKs on a phone drains battery, eats gigabytes of Gradle cache
 - **Save Phone Battery & Storage:** Push only source code (~few hundred KB, and only changed files via `sha256` delta sync on subsequent builds!) to Cloud Shell's 2 vCPU / 7 GB RAM VM and pull back just the finished APK.
 - **Zero Lock-In, Zero Credentials Bundled:** Uses official `gcloud` and `rclone` OAuth flows on your own device.
 - **Built for Real Mobile Networks:** Handles dropped 2G connections, classifies errors (`10`–`13`) so agents stop wasting tokens on hopeless retries, and recommends falling back to local AntiGem when offline is smarter.
+
+---
+
+## Previews & Architecture
+
+<p align="center">
+  <img src="assets/architecture-overview.png" alt="Google Free-Tier Cloud Offload Architecture" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/cli-screenshots.png" alt="Live CLI Previews and Screenshots" width="100%" />
+</p>
 
 ---
 
@@ -55,10 +67,14 @@ bash skills/google-cloud-offload/scripts/wizard.sh --pre-warm
 
 ### 2. Everyday Examples
 ```bash
-# Check Cloud Shell SDK & RAM, install SDK, and build an Android debug APK
+# Check Cloud Shell SDK & RAM, check local 7-day quota estimate, and build a debug APK
+bash skills/google-cloud-offload/scripts/shell.sh quota
 bash skills/google-cloud-offload/scripts/shell.sh probe
 bash skills/google-cloud-offload/scripts/shell.sh setup
 bash skills/google-cloud-offload/scripts/shell.sh build-debug
+
+# Optional: auto-rotate across multiple Google accounts if one hits the 50h/week cap
+GSHELL_ACCOUNTS="dev1@example.com,dev2@example.com" bash skills/google-cloud-offload/scripts/shell.sh build-debug
 
 # Save or restore Gradle caches via Google Drive after Cloud Shell recycles /tmp
 bash skills/google-cloud-offload/scripts/shell.sh save-cache
@@ -83,8 +99,9 @@ bash skills/google-cloud-offload/scripts/vm.sh job-status train
 - **Smart Error Codes (`OFFLOAD_ERR=...`):** Fails fast with clear exit codes so agents don't burn tokens retrying:
   - `10` (`NETWORK`) — 2G drop or `GSH_TIMEOUT=90` expired → run `shell.sh stop`, then `shell.sh fetch-latest` once signal returns (or build offline in AntiGem).
   - `11` (`AUTH_OR_POLICY`) — OAuth expired or Terms update needed → run `wizard.sh --auth-gcloud`.
-  - `12` (`QUOTA_EXCEEDED`) — Weekly Cloud Shell quota reached → switch accounts with `GSHELL_ACCOUNT=user@example.com` or build locally.
+  - `12` (`QUOTA_EXCEEDED`) — Weekly Cloud Shell quota reached → `GSHELL_ACCOUNTS=a@example.com,b@example.com` auto-rotates to your next account, or build locally.
   - `13` (`DISK_FULL`) — Remote `/tmp` full → run `shell.sh clean-remote`.
+- **Local Quota Estimator (`shell.sh quota [--json]`):** Tracks local session durations over a 7-day rolling window in `~/.config/google-cloud-offload/usage.jsonl` and warns at `>= 40h` before you hit Google's ~50h/week cap (`shell.sh quota-reset [account]` clears history).
 - **Orphaned Tunnel Cleanup (`shell.sh stop`):** Kills hung local `gcloud cloud-shell ssh` processes after a dropped connection so your phone saves battery and Cloud Shell auto-suspends to preserve weekly quota.
 
 ---
@@ -98,6 +115,10 @@ bash skills/google-cloud-offload/scripts/vm.sh job-status train
 - **Gradle OOM (`exit 137`):** Re-run with `shell.sh custom assembleDebug --no-daemon`.
 
 ### Google Drive (`drive`) — Solving OAuth Errors
+
+<p align="center">
+  <img src="assets/oauth-setup-guide.png" alt="Own Google Drive OAuth Client Setup Guide" width="100%" />
+</p>
 - **Small-File Throttling:** Always bundle directories with `drive.sh push-tar <dir>` instead of uploading thousands of tiny files.
 - **Fixing `Error 403: rate_limit_exceeded` & `access_denied`:**
   `rclone`'s built-in shared OAuth client is used globally and periodically hits Google's sign-in rate limit (and is being retired in 2026). Create your own free **Desktop app** OAuth Client ID once:

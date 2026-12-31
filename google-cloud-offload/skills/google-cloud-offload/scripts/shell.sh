@@ -6,6 +6,8 @@
 #   shell.sh setup
 #   shell.sh setup-profile <android|ml-llm|scraping|general>
 #   shell.sh accounts               # list authenticated gcloud accounts
+#   shell.sh quota [--json]         # 7-day rolling Cloud Shell usage estimator
+#   shell.sh quota-reset [account]  # reset local Cloud Shell usage log (all or one)
 #   shell.sh build-debug            # incremental delta-sync when remote tree exists
 #   shell.sh build-release          # needs ALLOW_REMOTE_KEYSTORE=1
 #   shell.sh save-cache             # snapshot /tmp/gradle-home/caches to Drive (via rclone)
@@ -20,6 +22,7 @@
 #
 # Env overrides:
 #   GSHELL_ACCOUNT       gcloud account (default: gcloud config core/account)
+#   GSHELL_ACCOUNTS      comma-separated fallback accounts (auto-rotates on quota exit 12)
 #   ANDROID_PLATFORM     auto-detected from build.gradle(.kts), fallback android-35
 #   ANDROID_BUILD_TOOLS  auto-detected from build.gradle(.kts), fallback 35.0.0
 #   ANDROID_CMDLINE_ZIP  commandlinetools zip URL
@@ -44,21 +47,137 @@ REMOTE_BASE="/tmp/rmt/$SAFE_NAME"
 REMOTE_SDK="/tmp/android-sdk"
 REMOTE_GRADLE_HOME="/tmp/gradle-home"
 LOCAL_OUT="$ROOT/build/remote-outputs"
+USAGE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/google-cloud-offload"
+USAGE_LOG="${OFFLOAD_USAGE_LOG:-$USAGE_DIR/usage.jsonl}"
+WARNED_QUOTA_LOW=0
+GCLOUD=""
+ACCOUNT=""
+ACCOUNT_POOL=()
+TRIED_ACCOUNTS=""
 
-GCLOUD="${GCLOUD_BIN:-$(command -v gcloud || true)}"
-[ -x "$GCLOUD" ] || GCLOUD="$HOME/google-cloud-sdk/bin/gcloud"
-if [ -z "$GCLOUD" ] || [ ! -x "$GCLOUD" ]; then
-  echo "ERROR: gcloud not found in PATH or $HOME/google-cloud-sdk/bin/gcloud" >&2
-  exit 2
-fi
+# --- local Cloud Shell quota tracking (7-day rolling estimator, ~50h/week free cap) ---
+record_usage() {
+  local acc="$1" dur_s="$2" rc="$3" ts safe_acc quota_flag=""
+  [ -n "$acc" ] || return 0
+  mkdir -p "$(dirname "$USAGE_LOG")" 2>/dev/null || return 0
+  ts="$(date +%s 2>/dev/null || echo 0)"
+  safe_acc="${acc//[\"\\]/}"
+  if [ "$rc" -eq 12 ]; then
+    quota_flag=',"quota_hit":true'
+  fi
+  printf '{"ts":%s,"account":"%s","dur_s":%s,"rc":%s%s}\n' \
+    "$ts" "$safe_acc" "$dur_s" "$rc" "$quota_flag" >> "$USAGE_LOG" 2>/dev/null || true
+}
 
-# --- account resolution: GSHELL_ACCOUNT, gcloud config, or ~/.gshell_config.json ---
-ACCOUNT="${GSHELL_ACCOUNT:-}"
-if [ -z "$ACCOUNT" ]; then
-  ACCOUNT="$("$GCLOUD" config get-value core/account 2>/dev/null | tail -1 || true)"
-fi
-if [ -z "$ACCOUNT" ] && [ -f "$HOME/.gshell_config.json" ] && command -v python3 >/dev/null 2>&1; then
-  ACCOUNT="$(python3 - "$HOME/.gshell_config.json" 2>/dev/null <<'PY' || true
+account_is_quota_blocked() {
+  local target="$1"
+  [ -n "$target" ] && [ -f "$USAGE_LOG" ] || return 1
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$USAGE_LOG" "$target" <<'PY'
+import json, sys, time
+log_p, target = sys.argv[1], sys.argv[2]
+cutoff = time.time() - 86400
+blocked = False
+try:
+    with open(log_p, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                obj = json.loads(s)
+            except Exception:
+                continue
+            if obj.get("account") != target:
+                continue
+            ts = float(obj.get("ts") or 0)
+            if ts >= cutoff and (obj.get("quota_hit") or obj.get("rc") == 12):
+                blocked = True
+except Exception:
+    pass
+sys.exit(0 if blocked else 1)
+PY
+}
+
+check_quota_warning() {
+  local target="$1"
+  [ "$WARNED_QUOTA_LOW" = "0" ] || return 0
+  WARNED_QUOTA_LOW=1
+  [ -n "$target" ] && [ -f "$USAGE_LOG" ] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  local warn_msg
+  warn_msg="$(python3 - "$USAGE_LOG" "$target" <<'PY' || true
+import json, sys, time
+log_p, target = sys.argv[1], sys.argv[2]
+cutoff = time.time() - 7 * 86400
+dur = 0
+try:
+    with open(log_p, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                obj = json.loads(s)
+            except Exception:
+                continue
+            if obj.get("account") == target and float(obj.get("ts") or 0) >= cutoff:
+                dur += max(0, int(obj.get("dur_s") or 0))
+except Exception:
+    pass
+hrs = dur / 3600.0
+if hrs >= 40.0:
+    print(f"WARN: Cloud Shell 7-day local estimate for {target} is {hrs:.1f}h / 50h (run 'shell.sh quota' or set GSHELL_ACCOUNTS).")
+PY
+)"
+  [ -n "$warn_msg" ] && echo "$warn_msg" >&2 || true
+}
+
+resolve_gcloud() {
+  local optional="${1:-0}"
+  GCLOUD="${GCLOUD_BIN:-$(command -v gcloud || true)}"
+  [ -x "$GCLOUD" ] || GCLOUD="$HOME/google-cloud-sdk/bin/gcloud"
+  if [ -z "$GCLOUD" ] || [ ! -x "$GCLOUD" ]; then
+    GCLOUD=""
+    if [ "$optional" = "1" ]; then
+      return 0
+    fi
+    echo "ERROR: gcloud not found in PATH or $HOME/google-cloud-sdk/bin/gcloud" >&2
+    exit 2
+  fi
+}
+
+_pool_add() {
+  local item="$1" existing
+  item="$(printf '%s' "$item" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  [ -n "$item" ] || return 0
+  for existing in ${ACCOUNT_POOL[@]+"${ACCOUNT_POOL[@]}"}; do
+    [ "$existing" = "$item" ] && return 0
+  done
+  ACCOUNT_POOL+=("$item")
+}
+
+# --- account resolution: GSHELL_ACCOUNT, GSHELL_ACCOUNTS, gcloud config, or ~/.gshell_config.json ---
+resolve_accounts() {
+  local optional="${1:-0}" raw item cfg_acc=""
+  ACCOUNT_POOL=()
+  ACCOUNT=""
+  [ -n "${GSHELL_ACCOUNT:-}" ] && _pool_add "$GSHELL_ACCOUNT"
+  if [ -n "${GSHELL_ACCOUNTS:-}" ]; then
+    raw="${GSHELL_ACCOUNTS}"
+    local old_ifs="$IFS"
+    IFS=','
+    for item in $raw; do
+      _pool_add "$item"
+    done
+    IFS="$old_ifs"
+  fi
+  if [ "${#ACCOUNT_POOL[@]}" -eq 0 ] && [ -n "$GCLOUD" ]; then
+    cfg_acc="$("$GCLOUD" config get-value core/account 2>/dev/null | tail -1 || true)"
+    [ -n "$cfg_acc" ] && _pool_add "$cfg_acc"
+  fi
+  if [ "${#ACCOUNT_POOL[@]}" -eq 0 ] && [ -f "$HOME/.gshell_config.json" ] && command -v python3 >/dev/null 2>&1; then
+    cfg_acc="$(python3 - "$HOME/.gshell_config.json" 2>/dev/null <<'PY' || true
 import json, os, sys
 p = os.path.expanduser(sys.argv[1])
 try:
@@ -72,11 +191,75 @@ except Exception:
     pass
 PY
 )"
-fi
-if [ -z "$ACCOUNT" ]; then
-  echo "ERROR: no gcloud account found. Run: gcloud auth login" >&2
-  exit 2
-fi
+    [ -n "$cfg_acc" ] && _pool_add "$cfg_acc"
+  fi
+  if [ "${#ACCOUNT_POOL[@]}" -eq 0 ]; then
+    if [ "$optional" = "1" ]; then
+      return 0
+    fi
+    echo "ERROR: no gcloud account found. Run: gcloud auth login" >&2
+    exit 2
+  fi
+  local cand skipped=""
+  for cand in "${ACCOUNT_POOL[@]}"; do
+    if account_is_quota_blocked "$cand"; then
+      skipped="${skipped:+$skipped,}$cand"
+      continue
+    fi
+    ACCOUNT="$cand"
+    if [ -n "$skipped" ] && [ "$optional" = "0" ]; then
+      echo "▶ [accounts] skipping quota-limited ($skipped <24h); using $ACCOUNT" >&2
+    fi
+    return 0
+  done
+  ACCOUNT="${ACCOUNT_POOL[0]}"
+  if [ "$optional" = "0" ]; then
+    echo "WARN: all configured accounts hit Cloud Shell quota in the last 24h; trying $ACCOUNT" >&2
+  fi
+}
+
+mark_account_tried() {
+  local acc="$1"
+  case ",$TRIED_ACCOUNTS," in
+    *",$acc,"*) ;;
+    *) TRIED_ACCOUNTS="${TRIED_ACCOUNTS:+$TRIED_ACCOUNTS,}$acc" ;;
+  esac
+}
+
+account_was_tried() {
+  case ",$TRIED_ACCOUNTS," in
+    *",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+rotate_next_account() {
+  mark_account_tried "$ACCOUNT"
+  local cand
+  for cand in ${ACCOUNT_POOL[@]+"${ACCOUNT_POOL[@]}"}; do
+    [ -n "$cand" ] || continue
+    account_was_tried "$cand" && continue
+    account_is_quota_blocked "$cand" && continue
+    echo "▶ [accounts] quota exceeded on $ACCOUNT -> rotating to $cand" >&2
+    ACCOUNT="$cand"
+    return 0
+  done
+  return 1
+}
+
+run_with_rotation() {
+  local fn="$1" rc=0
+  shift
+  while true; do
+    rc=0
+    "$fn" "$@" || rc=$?
+    if [ "$rc" -eq 12 ] && rotate_next_account; then
+      echo "▶ [accounts] retrying $fn with $ACCOUNT..." >&2
+      continue
+    fi
+    return "$rc"
+  done
+}
 
 # --- auto-detect compileSdk from build.gradle(.kts) if not overridden ---
 DETECTED_SDK=""
@@ -127,22 +310,28 @@ gsh() {
   if [[ "$cur_proj" =~ ^[0-9]+$ ]]; then
     proj_flag=(--project="")
   fi
-  local errlog rc=0
+  local errlog rc=0 start_ts end_ts dur_s final_rc
   errlog="$(mktemp "${TMPDIR:-/tmp}/gsh_err.XXXXXX")"
+  start_ts="$(date +%s 2>/dev/null || echo 0)"
   if command -v timeout >/dev/null 2>&1 && [ "${GSH_TIMEOUT:-0}" -gt 0 ] 2>/dev/null; then
     timeout "${GSH_TIMEOUT}" "$GCLOUD" ${proj_flag[@]+"${proj_flag[@]}"} cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1" 2>"$errlog" || rc=$?
   else
     "$GCLOUD" ${proj_flag[@]+"${proj_flag[@]}"} cloud-shell ssh --account="$ACCOUNT" --authorize-session --command="$1" 2>"$errlog" || rc=$?
   fi
+  end_ts="$(date +%s 2>/dev/null || echo 0)"
+  dur_s=$((end_ts - start_ts))
+  [ "$dur_s" -lt 0 ] && dur_s=0
   [ -s "$errlog" ] && cat "$errlog" >&2
+  final_rc="$rc"
   if [ "$rc" -ne 0 ]; then
     local class_rc=0
     classify_gsh_error "$errlog" "$rc" || class_rc=$?
-    rm -f "$errlog"
-    [ "$class_rc" -ne 0 ] && return "$class_rc"
-    return "$rc"
+    [ "$class_rc" -ne 0 ] && final_rc="$class_rc"
   fi
   rm -f "$errlog"
+  record_usage "$ACCOUNT" "$dur_s" "$final_rc"
+  check_quota_warning "$ACCOUNT"
+  return "$final_rc"
 }
 
 remote_env() {
@@ -162,10 +351,12 @@ sync_up() {
               --exclude='./local.properties' --exclude='./.idea' --exclude='*.apk' --exclude='*.aab')
   fi
   mkdir -p "$LOCAL_OUT"
-  local manifest="$LOCAL_OUT/.sync-manifest.json"
-  local new_manifest="$LOCAL_OUT/.sync-manifest.new.json"
-  local delta_list="$LOCAL_OUT/.sync-delta.txt"
-  local del_list="$LOCAL_OUT/.sync-delete.txt"
+  local safe_acc manifest new_manifest delta_list del_list
+  safe_acc="$(printf '%s' "$ACCOUNT" | tr -c 'A-Za-z0-9_.-' '_')"
+  manifest="$LOCAL_OUT/.sync-manifest.${safe_acc}.json"
+  new_manifest="$LOCAL_OUT/.sync-manifest.${safe_acc}.new.json"
+  delta_list="$LOCAL_OUT/.sync-delta.txt"
+  del_list="$LOCAL_OUT/.sync-delete.txt"
 
   if [ "${FORCE_FULL_SYNC:-0}" != "1" ] && [ "$with_keystore" = "0" ] && [ -f "$manifest" ] && command -v python3 >/dev/null 2>&1; then
     python3 - "$ROOT" "$manifest" "$new_manifest" "$delta_list" "$del_list" <<'PY'
@@ -312,7 +503,7 @@ PY
 do_probe() {
   echo "account: $ACCOUNT"
   echo "project: $PROJECT_NAME ($ROOT)"
-  gsh "$(remote_env)echo REMOTE_OK; hostname; uname -m; nproc; free -m | awk '/Mem:/{print \"mem_mb_avail=\"\$7}'; df -h /tmp | tail -1; echo ---; java -version 2>&1 | head -1; echo ---; [ -d '$REMOTE_SDK/platforms' ] && ls '$REMOTE_SDK/platforms' '$REMOTE_SDK/build-tools' || echo NO_SDK; echo ---; command -v android || echo NO_ANDROID_CLI; echo ---; [ -d '$REMOTE_BASE/src' ] && du -sh '$REMOTE_BASE/src' || echo NO_REMOTE_SRC"
+  gsh "$(remote_env)echo REMOTE_OK; hostname; uname -m; nproc; free -m | awk '/Mem:/{print \"mem_mb_avail=\"\$7}'; df -h /tmp | tail -1; echo ---; java -version 2>&1 | grep -v 'Picked up' | head -1 || true; echo ---; [ -d '$REMOTE_SDK/platforms' ] && ls '$REMOTE_SDK/platforms' '$REMOTE_SDK/build-tools' || echo NO_SDK; echo ---; command -v android || echo NO_ANDROID_CLI; echo ---; [ -d '$REMOTE_BASE/src' ] && du -sh '$REMOTE_BASE/src' || echo NO_REMOTE_SRC"
 }
 
 do_setup() {
@@ -340,7 +531,7 @@ fi
 for t in tar gzip base64 unzip curl; do command -v \$t >/dev/null || echo \"MISSING \$t\"; done
 echo SETUP_OK
 ls '$REMOTE_SDK/platforms' '$REMOTE_SDK/build-tools'"
-  gsh "$rcmd"
+  gsh "$rcmd" || return $?
   echo "✔ setup done"
 }
 
@@ -350,15 +541,15 @@ do_setup_profile() {
     android) do_setup ;;
     ml-llm)
       echo "▶ [setup-profile] installing Python ML/LLM toolset in /tmp/offload-venv..."
-      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip huggingface_hub datasets transformers && echo PROFILE_ML_OK"
+      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip huggingface_hub datasets transformers && echo PROFILE_ML_OK" || return $?
       ;;
     scraping)
       echo "▶ [setup-profile] installing scraping toolset in /tmp/offload-venv..."
-      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip httpx beautifulsoup4 lxml && echo PROFILE_SCRAPING_OK"
+      gsh "$(remote_env)python3 -m venv /tmp/offload-venv && /tmp/offload-venv/bin/pip install -q --upgrade pip httpx beautifulsoup4 lxml && echo PROFILE_SCRAPING_OK" || return $?
       ;;
     general)
       echo "▶ [setup-profile] checking general CLI & research tools (git, python3, curl, jq, rg, aria2c)..."
-      gsh "$(remote_env)for t in git python3 curl jq rg aria2c; do command -v \$t >/dev/null && echo \"[OK] \$t\" || echo \"[MISSING] \$t\"; done"
+      gsh "$(remote_env)for t in git python3 curl jq rg aria2c; do command -v \$t >/dev/null && echo \"[OK] \$t\" || echo \"[MISSING] \$t\"; done" || return $?
       ;;
     *)
       echo "Unknown profile: $prof (android|ml-llm|scraping|general)" >&2
@@ -379,8 +570,8 @@ fetch_build_log() {
 }
 
 do_build_debug() {
-  sync_up 0
-  echo "▶ [build-debug] assembleDebug on Cloud Shell..."
+  sync_up 0 || return $?
+  echo "▶ [build-debug] assembleDebug on Cloud Shell ($ACCOUNT)..."
   local rc=0
   remote_gradle "assembleDebug" "" || rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -388,10 +579,10 @@ do_build_debug() {
       fetch_build_log
       echo "✖ assembleDebug failed. Log tail:" >&2; tail -40 "$LOCAL_OUT/last-build.log" >&2 || true
     fi
-    exit "$rc"
+    return "$rc"
   fi
   fetch_build_log || true
-  pull_latest_debug_apk
+  pull_latest_debug_apk || return $?
 }
 
 pull_latest_debug_apk() {
@@ -429,21 +620,21 @@ do_build_release() {
     echo "REFUSED: build-release would upload keystore/ + keystore.properties to Cloud Shell's /tmp (shared VM)." >&2
     echo "Without them the release falls back to DEBUG signing (app/build.gradle.kts)." >&2
     echo "Re-run with ALLOW_REMOTE_KEYSTORE=1 if you accept that; files are shred'd after the build." >&2
-    exit 3
+    return 3
   fi
-  sync_up 1
-  echo "▶ [build-release] assembleRelease on Cloud Shell..."
+  sync_up 1 || return $?
+  echo "▶ [build-release] assembleRelease on Cloud Shell ($ACCOUNT)..."
   local rc=0
   remote_gradle "assembleRelease" "" || rc=$?
   if [ "$rc" -ge 10 ] && [ "$rc" -le 13 ]; then
     echo "WARN: remote connection/auth failed; remember to clean any uploaded keystore later with 'shell.sh clean-remote'." >&2
-    exit "$rc"
+    return "$rc"
   fi
   gsh "$(remote_env)shred -u '$REMOTE_BASE/src/keystore.properties' 2>/dev/null; rm -rf '$REMOTE_BASE/src/keystore' 2>/dev/null; echo KEYSTORE_SCRUBBED" >/dev/null 2>&1 || true
   if [ "$rc" != "0" ]; then
     fetch_build_log
     echo "✖ assembleRelease failed. Log tail:" >&2; tail -40 "$LOCAL_OUT/last-build.log" >&2 || true
-    exit "$rc"
+    return "$rc"
   fi
   fetch_build_log || true
   echo "▶ [pull] release apk"
@@ -455,7 +646,7 @@ do_build_release() {
   done
   pull_file "$REMOTE_BASE/src/app/build/outputs/bundle/release/app-release.aab" "$LOCAL_OUT/app-release.aab" 2>/dev/null || true
   if [ -z "$found" ]; then
-    echo "✖ no release APK found. Check the Gradle output above." >&2; exit 1
+    echo "✖ no release APK found. Check the Gradle output above." >&2; return 1
   fi
   ls -lh "$LOCAL_OUT"/*.apk "$LOCAL_OUT"/*.aab 2>/dev/null || true
 }
@@ -467,40 +658,40 @@ do_preview() {
       --list) mode="list" ;;
       --fqn=*) fqn="${a#--fqn=}" ;;
       --variant=*) variant="${a#--variant=}" ;;
-      *) echo "unknown preview arg: $a" >&2; exit 2 ;;
+      *) echo "unknown preview arg: $a" >&2; return 2 ;;
     esac
   done
-  sync_up 0
+  if [ "$mode" = "render" ] && [ -z "$fqn" ]; then
+    echo "Usage: shell.sh preview --list | --fqn=<Fqn> [--variant=:app]" >&2; return 2
+  fi
+  sync_up 0 || return $?
   local rcmd
   if [ "$mode" = "list" ]; then
     rcmd="$(remote_env)cd '$REMOTE_BASE/src' && android preview list '$variant'"
-    gsh "$rcmd"
-    return
-  fi
-  if [ -z "$fqn" ]; then
-    echo "Usage: shell.sh preview --list | --fqn=<Fqn> [--variant=:app]" >&2; exit 2
+    gsh "$rcmd" || return $?
+    return 0
   fi
   local outdir="$REMOTE_BASE/previews"
   rcmd="$(remote_env)rm -f /tmp/preview.rc && cd '$REMOTE_BASE/src' && rm -rf '$outdir' && mkdir -p '$outdir' && { android preview render '$variant' --fqn='$fqn' -o '$outdir' --format=json; echo \$? > /tmp/preview.rc; } 2>&1 | tee /tmp/preview.log; exit \$(cat /tmp/preview.rc 2>/dev/null || echo 1)"
-  gsh "$rcmd"
+  gsh "$rcmd" || return $?
   local list="" l_rc=0
   list="$(gsh "$(remote_env)ls -1 '$outdir' 2>/dev/null")" || l_rc=$?
   [ "$l_rc" -ne 0 ] && return "$l_rc"
   if [ -z "$list" ]; then
     echo "no preview PNG produced (see log above). Note: previews must be stateless @Preview composables; Hilt/ViewModel previews fail." >&2
-    exit 1
+    return 1
   fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    case "$f" in *.png) pull_file "$outdir/$f" "$LOCAL_OUT/previews/$f" ;; esac
+    case "$f" in *.png) pull_file "$outdir/$f" "$LOCAL_OUT/previews/$f" || return $? ;; esac
   done <<< "$list"
   ls -1 "$LOCAL_OUT/previews" 2>/dev/null
 }
 
 do_custom() {
-  if [ "$#" -eq 0 ]; then echo "Usage: shell.sh custom <gradle args...>" >&2; exit 2; fi
-  sync_up 0
-  echo "▶ [custom] ./gradlew $*"
+  if [ "$#" -eq 0 ]; then echo "Usage: shell.sh custom <gradle args...>" >&2; return 2; fi
+  sync_up 0 || return $?
+  echo "▶ [custom] ./gradlew $* ($ACCOUNT)"
   local rc=0
   remote_gradle "$*" "" || rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -508,13 +699,13 @@ do_custom() {
       fetch_build_log
       echo "✖ gradle failed; log tail:" >&2; tail -40 "$LOCAL_OUT/last-build.log" >&2 || true
     fi
-    exit "$rc"
+    return "$rc"
   fi
 }
 
 do_clean_remote() {
   gsh "$(remote_env)rm -rf '$REMOTE_BASE' '$REMOTE_GRADLE_HOME' '$REMOTE_SDK' /tmp/last-build.log /tmp/preview.log; echo CLEAN_OK"
-  rm -f "$LOCAL_OUT/.sync-manifest.json"
+  rm -f "$LOCAL_OUT"/.sync-manifest*.json
 }
 
 do_save_cache() {
@@ -563,10 +754,156 @@ do_accounts() {
 
 do_stop() {
   if command -v pkill >/dev/null 2>&1; then
-    pkill -f "cloud-shell ssh.*--account=$ACCOUNT" 2>/dev/null || true
-    echo "Stopped any local Cloud Shell SSH tunnels for $ACCOUNT (VM will auto-suspend)."
+    local acc stopped=0
+    for acc in ${ACCOUNT_POOL[@]+"${ACCOUNT_POOL[@]}"}; do
+      pkill -f "cloud-shell ssh.*--account=$acc" 2>/dev/null || true
+      stopped=$((stopped + 1))
+    done
+    [ "$stopped" -eq 0 ] && pkill -f "cloud-shell ssh.*--account=$ACCOUNT" 2>/dev/null || true
+    echo "Stopped any local Cloud Shell SSH tunnels for pool (${ACCOUNT_POOL[*]:-$ACCOUNT}) (VM will auto-suspend)."
   else
     echo "pkill not found; close any hung gcloud ssh processes manually." >&2
+  fi
+}
+
+do_quota() {
+  local json_mode=0 a pool_csv=""
+  for a in "$@"; do
+    case "$a" in
+      --json) json_mode=1 ;;
+      *) echo "Usage: shell.sh quota [--json]" >&2; exit 2 ;;
+    esac
+  done
+  command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 required for quota estimator." >&2; exit 2; }
+  if [ "${#ACCOUNT_POOL[@]}" -gt 0 ]; then
+    local old_ifs="$IFS"
+    IFS=','
+    pool_csv="${ACCOUNT_POOL[*]}"
+    IFS="$old_ifs"
+  fi
+  python3 - "$USAGE_LOG" "$json_mode" "$ACCOUNT" "$pool_csv" <<'PY'
+import json, os, sys, time
+
+log_p, json_mode, active_acc, pool_csv = sys.argv[1], sys.argv[2] == "1", sys.argv[3], sys.argv[4]
+pool = [x for x in pool_csv.split(",") if x]
+now = time.time()
+win_7d = now - 7 * 86400
+win_24h = now - 86400
+
+by_acc = {}
+if os.path.isfile(log_p):
+    with open(log_p, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                obj = json.loads(s)
+            except Exception:
+                continue
+            acc = obj.get("account") or "unknown"
+            ts = float(obj.get("ts") or 0)
+            if ts < win_7d:
+                continue
+            st = by_acc.setdefault(acc, {"dur_s": 0, "sessions": 0, "quota_hit_24h": False, "last_hit": None})
+            st["dur_s"] += max(0, int(obj.get("dur_s") or 0))
+            st["sessions"] += 1
+            if ts >= win_24h and (obj.get("quota_hit") or obj.get("rc") == 12):
+                st["quota_hit_24h"] = True
+                st["last_hit"] = int(ts) if st["last_hit"] is None else max(st["last_hit"], int(ts))
+
+for p in pool:
+    by_acc.setdefault(p, {"dur_s": 0, "sessions": 0, "quota_hit_24h": False, "last_hit": None})
+
+rows = []
+total_s = 0
+total_sessions = 0
+for acc, st in sorted(by_acc.items(), key=lambda kv: (kv[0] not in pool, kv[0])):
+    hrs = round(st["dur_s"] / 3600.0, 2)
+    rem = round(max(0.0, 50.0 - hrs), 2)
+    pct = round((hrs / 50.0) * 100.0, 1)
+    status = "QUOTA_HIT_24H" if st["quota_hit_24h"] else ("APPROACHING_50H_CAP" if hrs >= 40.0 else "OK")
+    rows.append({
+        "account": acc,
+        "hours_7d": hrs,
+        "sessions_7d": st["sessions"],
+        "remaining_hours_est": rem,
+        "pct_used": pct,
+        "quota_hit_24h": st["quota_hit_24h"],
+        "last_quota_hit_ts": st["last_hit"],
+        "status": status,
+    })
+    total_s += st["dur_s"]
+    total_sessions += st["sessions"]
+
+report = {
+    "usage_log": log_p,
+    "window_days": 7,
+    "weekly_limit_hours": 50.0,
+    "warn_threshold_hours": 40.0,
+    "active_account": active_acc or None,
+    "pool": pool,
+    "total_hours_7d": round(total_s / 3600.0, 2),
+    "total_sessions_7d": total_sessions,
+    "accounts": rows,
+}
+
+if json_mode:
+    print(json.dumps(report, indent=2))
+else:
+    print("Cloud Shell local quota estimate (7-day rolling window, ~50h/wk free cap per account)")
+    print(f"Usage log: {log_p}")
+    if active_acc:
+        print(f"Active/selected account: {active_acc}")
+    if len(pool) > 1:
+        print("Account pool: " + ", ".join(pool))
+    if not rows:
+        print("No Cloud Shell sessions logged in the last 7 days (0.00h / 50h).")
+    else:
+        for r in rows:
+            print(f"  - {r['account']}: {r['hours_7d']:.2f}h / 50h ({r['pct_used']:.1f}%, ~{r['remaining_hours_est']:.2f}h left, {r['sessions_7d']} sessions) [{r['status']}]")
+        print(f"Total across accounts (7d): {report['total_hours_7d']:.2f}h across {total_sessions} sessions")
+PY
+}
+
+do_quota_reset() {
+  local target="${1:-}"
+  if [ ! -f "$USAGE_LOG" ]; then
+    echo "No usage log found at $USAGE_LOG (nothing to reset)."
+    return 0
+  fi
+  if [ -z "$target" ]; then
+    rm -f "$USAGE_LOG"
+    echo "✔ Cleared Cloud Shell local usage log ($USAGE_LOG)"
+    return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$USAGE_LOG" "$target" <<'PY'
+import json, sys
+log_p, target = sys.argv[1], sys.argv[2]
+kept, removed = [], 0
+with open(log_p, "r", encoding="utf-8", errors="replace") as f:
+    for line in f:
+        s = line.strip()
+        if not s:
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            kept.append(s)
+            continue
+        if obj.get("account") == target:
+            removed += 1
+        else:
+            kept.append(s)
+with open(log_p, "w", encoding="utf-8") as f:
+    for line in kept:
+        f.write(line + "\n")
+print(f"✔ Removed {removed} usage entry(s) for {target} from {log_p}")
+PY
+  else
+    rm -f "$USAGE_LOG"
+    echo "✔ Cleared Cloud Shell local usage log ($USAGE_LOG)"
   fi
 }
 
@@ -599,19 +936,39 @@ do_find_pull() {
 }
 
 case "$ACTION" in
-  probe) do_probe ;;
-  setup) do_setup ;;
-  setup-profile) do_setup_profile "${1:-android}" ;;
-  accounts) do_accounts ;;
-  build-debug) do_build_debug ;;
-  build-release) do_build_release ;;
-  save-cache) do_save_cache ;;
-  restore-cache) do_restore_cache ;;
-  fetch-latest) do_fetch_latest ;;
-  find-pull) do_find_pull "$@" ;;
-  preview) do_preview "$@" ;;
-  custom) do_custom "$@" ;;
-  stop) do_stop ;;
-  clean-remote) do_clean_remote ;;
-  *) echo "Unknown action: $ACTION (probe|setup|setup-profile|accounts|build-debug|build-release|save-cache|restore-cache|fetch-latest|find-pull|preview|custom|stop|clean-remote)" >&2; exit 2 ;;
+  quota)
+    resolve_gcloud 1
+    resolve_accounts 1
+    do_quota "$@"
+    ;;
+  quota-reset)
+    do_quota_reset "$@"
+    ;;
+  probe|setup|setup-profile|build-debug|build-release|restore-cache|preview|custom)
+    resolve_gcloud 0
+    resolve_accounts 0
+    case "$ACTION" in
+      probe) run_with_rotation do_probe ;;
+      setup) run_with_rotation do_setup ;;
+      setup-profile) run_with_rotation do_setup_profile "${1:-android}" ;;
+      build-debug) run_with_rotation do_build_debug ;;
+      build-release) run_with_rotation do_build_release ;;
+      restore-cache) run_with_rotation do_restore_cache ;;
+      preview) run_with_rotation do_preview "$@" ;;
+      custom) run_with_rotation do_custom "$@" ;;
+    esac
+    ;;
+  accounts|save-cache|fetch-latest|find-pull|stop|clean-remote)
+    resolve_gcloud 0
+    resolve_accounts 0
+    case "$ACTION" in
+      accounts) do_accounts ;;
+      save-cache) do_save_cache ;;
+      fetch-latest) do_fetch_latest ;;
+      find-pull) do_find_pull "$@" ;;
+      stop) do_stop ;;
+      clean-remote) do_clean_remote ;;
+    esac
+    ;;
+  *) echo "Unknown action: $ACTION (probe|setup|setup-profile|accounts|quota|quota-reset|build-debug|build-release|save-cache|restore-cache|fetch-latest|find-pull|preview|custom|stop|clean-remote)" >&2; exit 2 ;;
 esac
